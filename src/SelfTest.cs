@@ -26,10 +26,29 @@ namespace HideAndSeekMonster
 
         private void SelfTestTick()
         {
-            if (_stStarted || !Plugin.SelfTest.Value) return;
+            if (_stStarted) return;
+            string role = SelfTestRole; // two-player test: "--hns-selftest host|client" on the command line
+            if (role == null && !Plugin.SelfTest.Value) return;
             _stStarted = true;
-            Plugin.SelfTest.Value = false; // one run per switch-on
-            StartCoroutine(SelfTestRun());
+            if (role == null) Plugin.SelfTest.Value = false; // one run per switch-on
+            StPrepareDir(role == "client" ? "client" : role == "host" ? "host" : null);
+            if (role == "host") StartCoroutine(StMpHostRun());
+            else if (role == "client") StartCoroutine(StClientRun());
+            else StartCoroutine(SelfTestRun());
+        }
+
+        private void StPrepareDir(string sub)
+        {
+            _stOk = _stFail = 0;
+            _stReport.Clear();
+            _stDir = Path.Combine(BepInEx.Paths.BepInExRootPath, "HideAndSeekSelfTest");
+            if (sub != null) _stDir = Path.Combine(_stDir, sub);
+            try
+            {
+                Directory.CreateDirectory(_stDir);
+                foreach (var f in Directory.GetFiles(_stDir)) File.Delete(f);
+            }
+            catch (System.Exception ex) { Plugin.Log.LogWarning("[SelfTest] report folder: " + ex.Message); }
         }
 
         // ------------------------------------------------------------------ reporting
@@ -91,15 +110,6 @@ namespace HideAndSeekMonster
         private IEnumerator SelfTestRun()
         {
             SelfTestRunning = true;
-            _stOk = _stFail = 0;
-            _stReport.Clear();
-            _stDir = Path.Combine(BepInEx.Paths.BepInExRootPath, "HideAndSeekSelfTest");
-            try
-            {
-                Directory.CreateDirectory(_stDir);
-                foreach (var f in Directory.GetFiles(_stDir)) File.Delete(f);
-            }
-            catch (System.Exception ex) { Plugin.Log.LogWarning("[SelfTest] report folder: " + ex.Message); }
             var mode = Plugin.Mode.Value;
             Info("start", $"Hide 'n Seek {Plugin.Version}, game build {Application.version}, window {Screen.width}x{Screen.height}");
 
@@ -115,8 +125,12 @@ namespace HideAndSeekMonster
             }
             Plugin.Mode.Value = mode;
             if (RoundActive && IsHost) HostEnd(Winner.Aborted, false);
-            yield return new WaitForSeconds(1f);
+            yield return StFinish();
+        }
 
+        private IEnumerator StFinish()
+        {
+            yield return new WaitForSeconds(1f);
             string summary = $"RESULT: {_stOk} OK, {_stFail} FAIL";
             Plugin.Log.LogInfo("[SelfTest] " + summary);
             _stReport.Insert(0, summary);
@@ -128,7 +142,8 @@ namespace HideAndSeekMonster
                 catch (System.Exception ex) { Plugin.Log.LogWarning("[SelfTest] could not delete the test save: " + ex.Message); }
             }
             SelfTestRunning = false;
-            if (Plugin.SelfTestQuit.Value)
+            SelfTestRealRounds = false;
+            if (Plugin.SelfTestQuit.Value || SelfTestRole != null)
             {
                 Plugin.Log.LogInfo("[SelfTest] done – quitting the game");
                 yield return new WaitForSeconds(1f);
@@ -381,6 +396,7 @@ namespace HideAndSeekMonster
             Check("round-enemies", enemies == 0, $"{enemies} normal enemies active during the round");
 
             yield return StStep("attack", StAttackChecks());
+            yield return StStep("real-grab", StRealGrab());
             yield return StStep("hider-camera", StHiderBody());
             yield return StStep("monsters", StMonsterSweep());
         }
@@ -436,6 +452,79 @@ namespace HideAndSeekMonster
             if (grabber == null) return;
             Compat.Set(grabber, "currentlyLookingAtPhysGrabObject", null);
             Compat.Set(grabber, "currentlyLookingAtStaticGrabObject", null);
+        }
+
+        // ---- real input: mouse / keyboard events through Unity's input system, like a player ----
+        private static void StMouse(bool left)
+        {
+            var m = UnityEngine.InputSystem.Mouse.current;
+            if (m == null) return;
+            var st = new UnityEngine.InputSystem.LowLevel.MouseState();
+            if (left) st = st.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left, true);
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(m, st);
+        }
+
+        private static IEnumerator StTapKey(UnityEngine.InputSystem.Key key)
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb == null) yield break;
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(kb, new UnityEngine.InputSystem.LowLevel.KeyboardState(key));
+            yield return null; yield return null;
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(kb, new UnityEngine.InputSystem.LowLevel.KeyboardState());
+            yield return null;
+        }
+
+        /// <summary>A real click on an item: the monster grabs it and doesn't attack; while it holds it, special and scan
+        /// still work and an attack is refused.</summary>
+        private IEnumerator StRealGrab()
+        {
+            var grabber = Compat.Static("PhysGrabber", "instance");
+            var cam = GameRefs.MainCamera;
+            string key = MonsterItemList().FirstOrDefault(k => PrefabHasEquip(ItemOf(k)) && ItemLabel(k).ToLowerInvariant().Contains("health"))
+                         ?? MonsterItemList().FirstOrDefault(k => PrefabHasEquip(ItemOf(k)));
+            if (grabber == null || cam == null || key == null) { Check("mo-click-real", false, "no grabber / camera / item"); yield break; }
+            Info("input", $"window focused {Application.isFocused}, mouse {UnityEngine.InputSystem.Mouse.current != null}, keyboard {UnityEngine.InputSystem.Keyboard.current != null}");
+            // the test window may be in the background: let the input system take our events anyway
+            var inputSettings = UnityEngine.InputSystem.InputSystem.settings;
+            var bgWas = inputSettings.backgroundBehavior;
+            inputSettings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+            foreach (var dev in UnityEngine.InputSystem.InputSystem.devices) if (!dev.enabled) UnityEngine.InputSystem.InputSystem.EnableDevice(dev);
+
+            Vector3 f = cam.transform.forward; f.y = 0; f = f.sqrMagnitude > 0.01f ? f.normalized : Vector3.forward;
+            var go = SpawnPrefabAt(ItemLabel(key), ItemOf(key).prefab, SeekerPosition() + f * 1.3f + Vector3.up * 0.6f, true);
+            yield return new WaitForSeconds(1.5f); // lands on the floor
+            if (go == null) { Check("mo-click-real", false, "item not spawned"); yield break; }
+            var target = go.GetComponentInChildren<Renderer>() != null ? go.GetComponentInChildren<Renderer>().bounds.center : go.transform.position;
+            Compat.Call(Compat.Static("CameraAim", "Instance"), "SetPlayerAim", Quaternion.LookRotation(target - cam.transform.position), true);
+            yield return new WaitForSeconds(0.5f);
+            bool looking = Compat.Get<Object>(grabber, "currentlyLookingAtPhysGrabObject") != null;
+
+            int attacksBefore = _stAttacks;
+            _attackReadyAt = 0f;
+            StMouse(true);
+            yield return new WaitForSeconds(0.8f);
+            bool grabbed = Compat.Get<bool>(grabber, "grabbed");
+            Check("mo-click-real", grabbed && _stAttacks == attacksBefore,
+                $"real click on '{ItemLabel(key)}': looking at it {looking}, grabbed {grabbed}, attacks sent {_stAttacks - attacksBefore}");
+
+            // still holding: special (F) and scan (R) work, the attack doesn't
+            _specialReadyAt = 0f; _roarReadyAt = 0f;
+            float sp = _specialReadyAt, ro = _roarReadyAt;
+            yield return StTapKey(UnityEngine.InputSystem.Key.F);
+            yield return new WaitForSeconds(0.3f);
+            yield return StTapKey(UnityEngine.InputSystem.Key.R);
+            yield return new WaitForSeconds(0.3f);
+            bool stillHolding = Compat.Get<bool>(grabber, "grabbed");
+            Check("mo-special", _specialReadyAt > sp && _roarReadyAt > ro,
+                $"while holding ({stillHolding}): special fired {_specialReadyAt > sp}, scan fired {_roarReadyAt > ro}");
+            _attackReadyAt = 0f;
+            string r = TryLocalAttack();
+            Check("mo-hold-real", !stillHolding || r == "grabbing", $"attack while really holding the item: '{r}'");
+            StMouse(false);
+            yield return new WaitForSeconds(2.5f);
+            inputSettings.backgroundBehavior = bgWas;
+            ClearAbilities();
+            if (go != null) Destroy(go);
         }
 
         private IEnumerator StHiderBody()

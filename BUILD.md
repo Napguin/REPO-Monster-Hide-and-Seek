@@ -24,6 +24,11 @@ Spiel starten. Die Mod startet selbst ein Solo-Spiel, prüft alles Prüfbare, sc
 `LogOutput.log`, legt `report.txt` + Screenshots in `<Profil>/BepInEx/HideAndSeekSelfTest/` und beendet das Spiel
 (ca. 4 Minuten). Der Schalter geht beim Start von selbst wieder aus.
 
+**Zwei-Spieler-Selbsttest** (braucht LocalMultiplayer mit Photon-App-IDs in dessen `global.cfg`):
+`powershell -File tools\selftest-mp.ps1 -Profile "<Profil>\BepInEx"` startet zwei Fenster
+(`--hns-selftest host` / `client`). Der Host hostet, startet echte Runden als Monster und schickt dem Hider-Fenster
+Befehle (Nachrichtentyp 34). Ergebnis: `HideAndSeekSelfTest/host/report.txt` (+ `client/`), ca. 6 Minuten.
+
 ## Thunderstore-Paket
 ```bash
 ./pack.sh

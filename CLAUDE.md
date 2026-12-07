@@ -80,7 +80,8 @@ dotnet build -c Release
   `Showcase.cs` (Monster Showcase + How To Play), `Lang.cs` (DE/EN-Texte), `UiUtil.cs` (nur vertikales Scrollen,
   Welt→GUI mit Letterbox).
 - `SelfTest.cs` – automatischer Selbsttest (Solo-Spiel aus dem Hauptmenü, Checks, Screenshots, Spiel beenden).
-- Belegte Nachrichtentypen: 1–33 (u. a. 30 Inspect, 31 Pick, 32 ItemLists, 33 Revived). Neue ab 34.
+  `SelfTestMp.cs` – Zwei-Spieler-Selbsttest (Host = Monster steuert, Hider-Fenster führt Befehle aus).
+- Belegte Nachrichtentypen: 1–34 (u. a. 30 Inspect, 31 Pick, 32 ItemLists, 33 Revived, 34 SelfTest). Neue ab 35.
 
 ## Gelernte Fallstricke
 - Physik umgefallener Spieler/Items läuft beim Host → Schubsen/Teleport von Ragdolls immer host-seitig.
@@ -90,6 +91,10 @@ dotnet build -c Release
 - Viele Monster werden vom Spiel per Code animiert (Loom, Headman, Oogly, Tick, Bella, Spewer, Heart Hugger, Pony)
   – dort gibt es keine/leere Clips.
 - `[Diag]`-Tastenlog nur im Testmodus aktiv.
+- Wiederbeleben (`PlayerAvatar.Revive`) geht nur vom Host aus (ReviveRPC ist master-only) – ein Client kann sich
+  nicht selbst wiederbeleben.
+- Eingaben per `InputSystem.QueueStateEvent` gehen nur, wenn das Fenster Fokus hat – oder mit
+  `backgroundBehavior = IgnoreFocus` (Selbsttest).
 
 ## Offene Fragen / Ideen
 - Punkte für Überlebende: How-To-Play-Seite sagt „3 Punkte“, Mod gibt „Anzahl Hider“ – noch nicht entschieden.

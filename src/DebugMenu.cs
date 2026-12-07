@@ -58,6 +58,8 @@ namespace HideAndSeekMonster
             switch (action)
             {
                 case DbgHeal:
+                    // only the host may revive (the game's ReviveRPC is master-only) – it revives everybody
+                    if (IsHost) foreach (var p0 in AllPlayers()) if (!IsAlive(p0)) Compat.Call(p0, "Revive", true);
                     if (me != null && me.playerHealth != null)
                     {
                         int hp = Compat.Get(me.playerHealth, "health", 100), max = Compat.Get(me.playerHealth, "maxHealth", 100);
@@ -66,6 +68,7 @@ namespace HideAndSeekMonster
                     }
                     break;
                 case DbgTeleport:
+                    if (IsHost) foreach (var p0 in AllPlayers()) if (!IsAlive(p0)) Compat.Call(p0, "Revive", true);
                     if (me == null) break;
                     if (!IsAlive(me)) Compat.Call(me, "Revive", true);
                     // spread a little so nobody stands inside another player

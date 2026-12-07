@@ -1,0 +1,461 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Photon.Pun;
+using UnityEngine;
+
+namespace HideAndSeekMonster
+{
+    /// <summary>
+    /// Two-player self test: two game windows on one PC (LocalMultiplayer). Start them with the command line argument
+    /// "--hns-selftest host" and "--hns-selftest client" (tools/selftest-mp.ps1 does that). The host window hosts a
+    /// lobby, starts real rounds (no test mode) as the monster and drives everything; the client window joins and plays
+    /// the hider. The host sends commands over the mod's network messages (type 34), the hider does them and reports
+    /// back. Checks: item picker on the second PC, free item into the hider's inventory, hider camera (V, wall,
+    /// automatically back after dying), attack on a real hider, revive message + points, no enemies after the round,
+    /// used-up / left-behind / weapon items coming back, points kept on a map change and reset with a new lobby.
+    /// </summary>
+    public partial class HideAndSeekManager
+    {
+        private const int MsgSelfTest = 34;
+
+        internal static bool SelfTestRealRounds;   // multiplayer test: real rounds even with TestMode on
+        private bool _stHoldRound;                  // the only hider may die without ending the round
+        private static int _stRevivedSeen;
+        private int _stLastOwned = -1;
+        private readonly HashSet<string> _stAcks = new HashSet<string>();
+        private float _stLastCmdAt;
+
+        private static string _stRole;
+        /// <summary>"host" / "client" from the command line, null without.</summary>
+        internal static string SelfTestRole
+        {
+            get
+            {
+                if (_stRole != null) return _stRole == "" ? null : _stRole;
+                _stRole = "";
+                var args = System.Environment.GetCommandLineArgs();
+                for (int i = 0; i < args.Length - 1; i++)
+                    if (args[i] == "--hns-selftest") _stRole = args[i + 1].ToLowerInvariant();
+                return _stRole == "" ? null : _stRole;
+            }
+        }
+
+        // ------------------------------------------------------------------ messages
+        private void OnSelfTestMsg(object[] data)
+        {
+            string kind = (string)data[2], a = (string)data[3], b = data.Length > 4 ? (string)data[4] : "";
+            if (kind == "cmd" && SelfTestRole == "client")
+            {
+                _stLastCmdAt = Time.realtimeSinceStartup;
+                StartCoroutine(StClientCmd(a, b));
+            }
+            else if (kind == "rep" && SelfTestRole == "host")
+            {
+                if (a == "ack") { _stAcks.Add(b); return; }
+                int c = b.IndexOf(": ");
+                string id = c > 0 ? b.Substring(0, c) : b, detail = c > 0 ? b.Substring(c + 2) : "";
+                if (a == "INFO") Info("[Hider] " + id, detail);
+                else Check("[Hider] " + id, a == "OK", detail);
+            }
+        }
+
+        private void Rep(string kind, string id, string detail)
+        {
+            StLine(kind, id, detail); // also in the client's own log
+            Send(MsgSelfTest, "rep", kind, id + ": " + detail);
+        }
+
+        private void RepCheck(string id, bool ok, string detail) => Rep(ok ? "OK" : "FAIL", id, detail);
+
+        /// <summary>Host: send a command to the hider and wait until it is done.</summary>
+        private IEnumerator StCmd(string cmd, string arg = "", float timeout = 20f)
+        {
+            string key = cmd + "|" + arg;
+            _stAcks.Remove(key);
+            Send(MsgSelfTest, "cmd", cmd, arg);
+            yield return WaitUntil(() => _stAcks.Contains(key), timeout);
+            if (!_stAcks.Contains(key)) Info("cmd", $"hider did not answer '{cmd} {arg}' in {timeout:0} s");
+        }
+
+        // ------------------------------------------------------------------ client (hider)
+        private IEnumerator StClientRun()
+        {
+            SelfTestRunning = true;
+            SelfTestRealRounds = true;
+            Info("start", $"two-player test, HIDER window, Hide 'n Seek {Plugin.Version}");
+            yield return WaitUntil(() => SafeBool(() => SemiFunc.IsMainMenu() && MenuManager.instance != null && MainMenuOpen.instance != null), 240f);
+            yield return new WaitForSeconds(6f);
+            var page = Object.FindObjectOfType<MenuPageMain>();
+            Plugin.Log.LogInfo("[SelfTest] hider: joining the host's lobby");
+            if (page != null) Compat.Call(page, "ButtonEventJoinGame");
+            else Plugin.Log.LogWarning("[SelfTest] hider: main menu page not found");
+            _stLastCmdAt = Time.realtimeSinceStartup;
+            // do what the host says; give up after 10 minutes without a command
+            while (Time.realtimeSinceStartup - _stLastCmdAt < 600f) yield return new WaitForSeconds(1f);
+            Plugin.Log.LogWarning("[SelfTest] hider: no command for 10 minutes – quitting");
+            Application.Quit();
+        }
+
+        private IEnumerator StClientCmd(string cmd, string arg)
+        {
+            var me = GameRefs.LocalAvatar;
+            switch (cmd)
+            {
+                case "lists":
+                {
+                    _freeItemList = null;
+                    var own = FreeItemList();
+                    var shown = OrHost(own, _hostHider, "hider");
+                    RepCheck("it-list", shown.Count > 0, $"picker on the second PC shows {shown.Count} items (own list {own.Count}, host's list {_hostHider.Count})");
+                    break;
+                }
+                case "freeitem":
+                {
+                    _stLastOwned = -1;
+                    Send(MsgFreeItem, arg);
+                    _freeItemTaken = true;
+                    yield return WaitUntil(() => _stLastOwned >= 0, 6f);
+                    yield return new WaitForSeconds(2.5f);
+                    var pv = _stLastOwned >= 0 ? PhotonView.Find(_stLastOwned) : null;
+                    var eq = pv != null ? EqOf(pv.gameObject) : null;
+                    RepCheck("it-inv", eq != null && eq.IsEquipped(), $"'{ItemLabel(arg)}' {(pv == null ? "never arrived" : eq != null && eq.IsEquipped() ? "jumped into the hider's inventory" : "is NOT in the inventory")}");
+                    break;
+                }
+                case "skiphide":
+                    if (RoundActive && Phase == Phase.Hiding) { _pickEndAt = 0f; _phaseEndTime = Time.time; }
+                    break;
+                case "cam":
+                {
+                    _hiderThirdPerson = true;
+                    yield return new WaitForSeconds(1.5f);
+                    int parts = _ownBodyModes.Count;
+                    bool on = ThirdPersonCamera.Working && parts > 0;
+                    _debugOverlay = false;
+                    Shot("hider_third_person");
+                    yield return null;
+                    RepCheck("cam-on", on, $"third person {ThirdPersonCamera.Working}, {parts} robot parts visible");
+
+                    // wall: stand 1 m in front of the nearest wall, looking away from it – the camera must stay in front of the wall
+                    Vector3 chest = PlayerController.instance.transform.position + Vector3.up * 1.2f;
+                    float best = 99f; Vector3 dir = Vector3.zero, hitPoint = Vector3.zero;
+                    for (int k = 0; k < 16; k++)
+                    {
+                        var d = Quaternion.Euler(0, k * 22.5f, 0) * Vector3.forward;
+                        if (Physics.Raycast(chest, d, out var h, 8f, ~0, QueryTriggerInteraction.Ignore) && h.collider.GetComponentInParent<PlayerAvatar>() == null && h.distance < best)
+                        { best = h.distance; dir = d; hitPoint = h.point; }
+                    }
+                    if (best < 99f)
+                    {
+                        Vector3 stand = hitPoint - dir * 1f; stand.y = PlayerController.instance.transform.position.y;
+                        TeleportLocal(stand);
+                        Compat.Call(Compat.Static("CameraAim", "Instance"), "SetPlayerAim", Quaternion.LookRotation(-dir), true);
+                        yield return new WaitForSeconds(1.5f);
+                        var cam = GameRefs.MainCamera;
+                        var off = ThirdPersonCamera.LastOffset;
+                        float free = off.magnitude + 1f;
+                        if (cam != null && Physics.Raycast(cam.transform.position, off.normalized, out var wh, off.magnitude + 1f, ~0, QueryTriggerInteraction.Ignore)
+                            && wh.collider.GetComponentInParent<PlayerAvatar>() == null) free = wh.distance;
+                        Shot("hider_wall");
+                        yield return null;
+                        RepCheck("cam-wall", off.magnitude <= free + 0.05f, $"wall {best:0.0} m away: camera {off.magnitude:0.00} m back, free space {free:0.00} m");
+                    }
+                    else Rep("INFO", "cam-wall", "no wall within 8 m – not checked");
+                    _debugOverlay = true;
+
+                    _hiderThirdPerson = false;
+                    yield return new WaitForSeconds(1f);
+                    RepCheck("cam-off", !ThirdPersonCamera.Active && _ownBodyModes.Count == 0, $"first person again, robot parts visible {_ownBodyModes.Count}");
+                    _hiderThirdPerson = true; // for the check after dying
+                    yield return new WaitForSeconds(0.5f);
+                    break;
+                }
+                case "tp":
+                {
+                    var p = arg.Split(';').Select(s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                    TeleportLocal(new Vector3(p[0], p[1], p[2]));
+                    yield return new WaitForSeconds(0.5f);
+                    break;
+                }
+                case "camauto":
+                    RepCheck("cam-auto", !ThirdPersonCamera.Active && _ownBodyModes.Count == 0, $"dead hider: third person {ThirdPersonCamera.Active}, robot parts visible {_ownBodyModes.Count}");
+                    break;
+                case "revive": // the host has revived us
+                    yield return WaitUntil(() => IsAlive(GameRefs.LocalAvatar), 6f);
+                    yield return new WaitForSeconds(1.5f);
+                    Rep("INFO", "revived", $"alive again {IsAlive(GameRefs.LocalAvatar)}, view after revive: {(ThirdPersonCamera.Active ? "third" : "first")} person");
+                    break;
+                case "revmsg":
+                    RepCheck("rv-msg", _stRevivedSeen > 0, $"\"… was revived!\" seen {_stRevivedSeen}x on the hider's PC");
+                    break;
+                case "unequip":
+                    try { Inventory.instance?.ForceUnequip(); } catch { /* empty */ }
+                    yield return new WaitForSeconds(1.5f);
+                    break;
+                case "vote":
+                {
+                    var p = arg.Split(';').Select(int.Parse).ToArray();
+                    Send(MsgVote, p[0], p[1]);
+                    break;
+                }
+                case "score":
+                {
+                    string n = NameOf(me);
+                    int i = System.Array.IndexOf(_sbNames, n);
+                    Rep("INFO", "score", i < 0 ? $"'{n}' not on the scoreboard" : $"hider sees: round +{_sbRound[i]}, total {_sbTotal[i]}");
+                    break;
+                }
+                case "done":
+                    Send(MsgSelfTest, "rep", "ack", cmd + "|" + arg);
+                    yield return new WaitForSeconds(2f);
+                    Plugin.Log.LogInfo("[SelfTest] hider: done – quitting");
+                    Application.Quit();
+                    yield break;
+            }
+            Send(MsgSelfTest, "rep", "ack", cmd + "|" + arg);
+        }
+
+        // ------------------------------------------------------------------ host (monster)
+        private PlayerAvatar StOther() => AllPlayers().FirstOrDefault(p => !GameRefs.IsLocal(p));
+
+        private bool OwnedBy(string key, int actor, out int viewId)
+        {
+            viewId = -1;
+            foreach (var kv in _hostItemKey)
+                if (kv.Value == key && _itemOwner.TryGetValue(kv.Key, out int a) && a == actor && PhotonView.Find(kv.Key) != null) { viewId = kv.Key; return true; }
+            return false;
+        }
+
+        private IEnumerator StWaitRound(float timeout)
+        {
+            yield return WaitUntil(() => RoundActive && Phase == Phase.Hiding, timeout);
+            _choiceOpen = false;
+        }
+
+        /// <summary>Hiding over for everyone, the hunt runs.</summary>
+        private IEnumerator StMpToHunt()
+        {
+            _freeItemTaken = true;
+            yield return WaitUntil(() => !Picking, 30f);
+            Send(MsgDebug, DbgSkipHide, Vector3.zero);
+            yield return WaitUntil(() => RoundActive && Phase == Phase.Hunting, 5f);
+        }
+
+        private IEnumerator StKillHider(PlayerAvatar h, List<string> log)
+        {
+            var cam = GameRefs.ViewTransform(Seeker);
+            Vector3 f = cam != null ? cam.forward : Seeker.transform.forward; f.y = 0; f = f.sqrMagnitude > 0.01f ? f.normalized : Vector3.forward;
+            Vector3 p = SeekerPosition() + f * 1.4f + Vector3.up * 0.2f;
+            yield return StCmd("tp", string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0};{1};{2}", p.x, p.y, p.z));
+            yield return new WaitForSeconds(1f);
+            var grabber = Compat.Static("PhysGrabber", "instance");
+            for (int i = 0; i < 10 && IsAlive(h); i++)
+            {
+                _attackReadyAt = 0f;
+                LookAway(grabber);
+                log.Add(TryLocalAttack());
+                yield return new WaitForSeconds(0.6f);
+            }
+            yield return new WaitForSeconds(1f);
+        }
+
+        /// <summary>Like the defibrillator: the host revives the hider (only the host may – the game's ReviveRPC is
+        /// master-only).</summary>
+        private IEnumerator StHostRevive(PlayerAvatar h)
+        {
+            if (h != null && !IsAlive(h)) Compat.Call(h, "Revive", false);
+            yield return WaitUntil(() => IsAlive(h), 8f);
+            yield return new WaitForSeconds(2f); // RecordEliminations + the message
+            Info("mp-revive", $"hider alive again on the host: {IsAlive(h)}");
+        }
+
+        private int EnemiesActive()
+        {
+            try { return EnemyDirector.instance.enemiesSpawned.Count(e => e != null && e.Spawned && !IsSummoned(e) && !IsDebugSpawned(e)); }
+            catch { return 0; }
+        }
+
+        /// <summary>Host: after a round – skip the hiding spots, vote (volunteer + map), count game enemies until the next round.</summary>
+        private IEnumerator StMpAfterRound(int mapVote, int[] enemiesMax)
+        {
+            yield return WaitUntil(() => Inspecting, 10f);
+            yield return new WaitForSeconds(3f);
+            enemiesMax[0] = Mathf.Max(enemiesMax[0], EnemiesActive());
+            Send(MsgVote, VoteSkip, 1);
+            yield return StCmd("vote", $"{VoteSkip};1");
+            yield return WaitUntil(() => _voteOpen, 20f);
+            yield return new WaitForSeconds(3f); // every PC sends its default vote ("stay") when the vote opens – vote after that
+            Send(MsgVote, 0, 1);              // the host volunteers as the next monster
+            Send(MsgVote, 1, mapVote);
+            yield return StCmd("vote", $"1;{mapVote}");
+            float end = Time.realtimeSinceStartup + 120f;
+            while (!RoundActive && Time.realtimeSinceStartup < end)
+            {
+                enemiesMax[0] = Mathf.Max(enemiesMax[0], EnemiesActive());
+                yield return new WaitForSeconds(1f);
+            }
+        }
+
+        private IEnumerator StMpHostRun()
+        {
+            SelfTestRunning = true;
+            SelfTestRealRounds = true;
+            Info("start", $"two-player test, MONSTER window (host), Hide 'n Seek {Plugin.Version}, game build {Application.version}");
+            var mode = Plugin.Mode.Value;
+            Plugin.Mode.Value = GameMode.Monster;
+            yield return StStep("mp-lobby", StMpLobby());
+            if (InLevel() && StOther() != null)
+            {
+                yield return StStep("mp-rounds", StMpRounds());
+            }
+            _stHoldRound = false;
+            Plugin.Mode.Value = mode;
+            if (RoundActive && IsHost) HostEnd(Winner.Aborted, false);
+            yield return StCmd("done", "", 5f);
+
+            // a new lobby resets points and item owners
+            yield return StStep("lb-reset", StMpLobbyReset());
+            yield return StFinish();
+        }
+
+        private IEnumerator StMpLobby()
+        {
+            yield return WaitUntil(() => SafeBool(() => SemiFunc.IsMainMenu() && MenuManager.instance != null && MainMenuOpen.instance != null), 240f);
+            yield return new WaitForSeconds(4f);
+            Plugin.Log.LogInfo("[SelfTest] host: hosting a lobby");
+            SemiFunc.MenuActionHostGame();
+            _stSave = Compat.Get<string>(StatsManager.instance, "saveFileCurrent");
+            yield return WaitUntil(() => SafeBool(SemiFunc.RunIsLobbyMenu), 120f);
+            Plugin.Log.LogInfo("[SelfTest] host: in the lobby – waiting for the hider window");
+            yield return WaitUntil(() => AllPlayers().Count >= 2, 300f);
+            if (!Check("mp-join", AllPlayers().Count >= 2, $"{AllPlayers().Count} players in the lobby")) yield break;
+            yield return new WaitForSeconds(8f);
+            var lobby = Object.FindObjectOfType<MenuPageLobby>();
+            Compat.Call(lobby, "ButtonStart");
+            yield return WaitUntil(() => SafeBool(() => InLevel() && LevelGenerator.Instance != null && LevelGenerator.Instance.Generated
+                                                         && GameDirector.instance != null && GameDirector.instance.currentState == GameDirector.gameState.Main), 240f);
+            yield return new WaitForSeconds(8f);
+            Check("mp-level", InLevel() && AllPlayers().Count >= 2, $"level '{SafeStr(() => RunManager.instance.levelCurrent.name)}' with {AllPlayers().Count} players");
+            Shot("mp_00_level");
+        }
+
+        private IEnumerator StMpRounds()
+        {
+            var hider = StOther();
+            int hiderActor = ActorOf(hider);
+            string hiderName = NameOf(hider);
+            _freeItemList = null;
+            var hiderItems = FreeItemList();
+            string hp = hiderItems.FirstOrDefault(k => ItemLabel(k).ToLowerInvariant().Contains("health") && PrefabHasEquip(ItemOf(k)));
+            string tranq = hiderItems.FirstOrDefault(k => ItemLabel(k).ToLowerInvariant().Contains("tranq"));
+            Info("mp-items", $"health pack '{hp}', tranq '{tranq}'");
+            var enemiesMax = new int[1];
+
+            // ================= round 1: free item, hider camera, attack, revive, points =================
+            _selectedViewId = GameRefs.LocalAvatar.photonView.ViewID;
+            _selectedMonster = "Robe";
+            HostStartRound();
+            yield return StWaitRound(10f);
+            _stHoldRound = true;
+            if (!Check("mp-round1", RoundActive && Seeker != null && GameRefs.IsLocal(Seeker), $"real round (test mode {_roundTest}), monster: host")) yield break;
+            yield return StCmd("lists");
+            if (hp != null) yield return StCmd("freeitem", hp);
+            if (tranq != null) { _hostFreeItemGiven.Clear(); HostGiveFreeItem(hiderActor, tranq); } // a weapon as well
+            yield return new WaitForSeconds(3f);
+            Check("mp-owner", hp != null && OwnedBy(hp, hiderActor, out _) && (tranq == null || OwnedBy(tranq, hiderActor, out _)),
+                $"host knows the hider owns '{hp}' and '{tranq}'");
+            yield return StMpToHunt();
+            yield return StCmd("skiphide");
+
+            // the hider uses both up: out of the inventory, gone on this map
+            yield return StCmd("unequip");
+            if (hp != null && OwnedBy(hp, hiderActor, out int hpView)) PhotonNetwork.Destroy(PhotonView.Find(hpView).gameObject);
+            if (tranq != null && OwnedBy(tranq, hiderActor, out int tqView)) PhotonNetwork.Destroy(PhotonView.Find(tqView).gameObject);
+            yield return new WaitForSeconds(1.5f);
+
+            yield return StCmd("cam", "", 30f);
+            var attacks = new List<string>();
+            yield return StKillHider(hider, attacks);
+            bool dead1 = !IsAlive(hider);
+            Check("mo-hider", dead1, $"the monster's attack killed the real hider ({string.Join(",", attacks)})");
+            Shot("mp_01_hider_dead");
+            if (dead1) yield return StCmd("camauto");
+            yield return new WaitForSeconds(1f);
+            yield return StHostRevive(hider);
+            yield return StCmd("revive");
+            yield return StCmd("revmsg");
+            // second death + revive: the monster still gets only 1 point for this hider
+            attacks.Clear();
+            yield return StKillHider(hider, attacks);
+            bool dead2 = !IsAlive(hider);
+            yield return new WaitForSeconds(1f);
+            yield return StHostRevive(hider);
+            yield return StCmd("revive");
+            Info("mp-deaths", $"hider died twice: {dead1}/{dead2}, alive now {IsAlive(hider)}");
+
+            // end of the round – the revived hider survived
+            _stHoldRound = false;
+            _phaseEndTime = Time.time;
+            yield return WaitUntil(() => !RoundActive, 10f);
+            yield return new WaitForSeconds(2f);
+            int hi = System.Array.IndexOf(_sbNames, hiderName), si = System.Array.IndexOf(_sbNames, NameOf(GameRefs.LocalAvatar));
+            int hPts = hi >= 0 ? _sbRound[hi] : -1, sPts = si >= 0 ? _sbRound[si] : -1;
+            Check("rv-score", hPts == 1, $"revived hider survived: +{hPts} (survivor points with 1 hider = 1, dead = 0)");
+            Check("rv-hunter", sPts == 1, $"monster: +{sPts} for a hider who died twice (expected 1)");
+            yield return StCmd("score");
+
+            // ================= after round 1: stay on the map =================
+            yield return StMpAfterRound(0, enemiesMax);
+            yield return StWaitRound(30f);
+            Check("mp-round2", RoundActive && Seeker != null && GameRefs.IsLocal(Seeker), "next round started by itself, host is the monster again (volunteered)");
+            if (!RoundActive) yield break;
+
+            // ================= round 2 (same map) =================
+            yield return new WaitForSeconds(2f);
+            Check("it-used", hp == null || !OwnedBy(hp, hiderActor, out _), $"used-up '{hp}' did not come back on the same map");
+            Check("it-weapon", tranq == null || OwnedBy(tranq, hiderActor, out _), $"used weapon '{tranq}' came back to the hider");
+            if (hp != null) yield return StCmd("freeitem", hp); // a new health pack – stays unused
+            yield return StMpToHunt();
+            yield return StCmd("skiphide");
+            yield return StCmd("unequip"); // dropped and left on this map
+            yield return new WaitForSeconds(1.5f);
+            _phaseEndTime = Time.time;
+            yield return WaitUntil(() => !RoundActive, 10f);
+            yield return new WaitForSeconds(2f);
+            var totalsBefore = new Dictionary<string, int>(_totals);
+            int hpViewBefore = -1;
+            if (hp != null) OwnedBy(hp, hiderActor, out hpViewBefore);
+            string levelBefore = SafeStr(() => RunManager.instance.levelCurrent.name);
+            Info("mp-totals", string.Join(", ", totalsBefore.Select(kv => $"{_totalNames[kv.Key]} {kv.Value}")));
+
+            // ================= after round 2: map change by vote =================
+            yield return StMpAfterRound(1, enemiesMax);
+            Check("ar-enemies", enemiesMax[0] == 0, $"at most {enemiesMax[0]} game enemies while looking at hiding spots, voting and waiting");
+            yield return StWaitRound(60f);
+            string levelAfter = SafeStr(() => RunManager.instance.levelCurrent.name);
+            if (!Check("mp-round3", RoundActive, $"next round started on '{levelAfter}'")) yield break;
+            if (!Check("mp-mapchange", levelAfter != levelBefore, $"map changed by the vote: '{levelBefore}' → '{levelAfter}'")) yield break;
+
+            // ================= round 3 (new map) =================
+            yield return new WaitForSeconds(3f);
+            int hpViewAfter = -1;
+            bool back = hp == null || (OwnedBy(hp, hiderActor, out hpViewAfter) && hpViewAfter != hpViewBefore);
+            Check("it-left", back, $"unused '{hp}' left on the old map came back to the hider (item {hpViewBefore} → new item {hpViewAfter})");
+            bool same = totalsBefore.Count > 0 && totalsBefore.All(kv => _totals.TryGetValue(kv.Key, out int v) && v == kv.Value);
+            Check("lb-keep", same, $"points after the map change: {string.Join(", ", _totals.Select(kv => $"{_totalNames[kv.Key]} {kv.Value}"))}");
+            Shot("mp_02_new_map");
+            HostEnd(Winner.Aborted, false);
+            yield return WaitUntil(() => !RoundActive, 10f);
+        }
+
+        private IEnumerator StMpLobbyReset()
+        {
+            int before = _totals.Count;
+            Plugin.Log.LogInfo("[SelfTest] host: leaving to the main menu (new lobby)");
+            NetworkManager.instance.LeavePhotonRoom(); // like "quit to menu"
+            yield return WaitUntil(() => SafeBool(SemiFunc.IsMainMenu), 60f);
+            yield return new WaitForSeconds(3f);
+            Check("lb-reset", before > 0 && _totals.Count == 0 && _itemOwner.Count == 0, $"points {before} → {_totals.Count} entries, item owners {_itemOwner.Count}");
+        }
+    }
+}

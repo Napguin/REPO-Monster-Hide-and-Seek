@@ -56,6 +56,10 @@ monsters are built visibly (one screenshot each) and their specials fire. Result
 `BepInEx/LogOutput.log` and `BepInEx/HideAndSeekSelfTest/` (`report.txt` + screenshots). Afterwards the test save is
 deleted and the game quits (`Test / SelfTestQuit`). The switch turns itself off when the test starts.
 
+Two players on one PC (needs the LocalMultiplayer mod with its Photon app ids):
+`powershell -File tools\selftest-mp.ps1 -Profile "<profile>\BepInEx"` starts two windows – the host plays the
+monster, the second window joins as hider. Results in `BepInEx/HideAndSeekSelfTest/host/report.txt` (and `client/`).
+
 ### Special abilities
 Every monster has one special (**middle mouse** / **F**). The ability bar at the bottom shows the cooldowns (no cooldowns in test mode).
 

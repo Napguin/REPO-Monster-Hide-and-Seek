@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.9 (beta)
+- **Two-player self test:** `tools/selftest-mp.ps1` starts the game twice (needs the LocalMultiplayer mod) – one
+  window hosts and plays the monster, the other joins as hider. Checks the item picker and inventory on the second
+  PC, the hider camera (V, at a wall, after dying), the attack on a real hider, the revive message and points,
+  used-up / left-behind / weapon items, no enemies after the round, points on a map change and in a new lobby.
+- The solo self test now clicks for real: grabbing an item doesn't attack, special and scan still work while holding.
+- Fix: debug menu (F7) "revive / heal" and "teleport" now revive the other players too – only the host may revive
+  in R.E.P.O., before every PC only tried to revive itself.
+
 ## 2.1.8 (beta)
 - **Automatic self test** (`Test / SelfTest` in the config): starts a solo game by itself, checks item roles, picker
   lists, scores with revives, inventory, the attack lock while grabbing, the hider body in third person and all 28

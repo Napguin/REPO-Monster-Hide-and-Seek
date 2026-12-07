@@ -394,6 +394,7 @@ namespace HideAndSeekMonster
         }
 
         /// <summary>The local monster attacks (attack key, also called by the self test). Returns why it didn't.</summary>
+        private int _stAttacks; // attacks sent (self test)
         internal string TryLocalAttack()
         {
             if (Seeker == null || !GameRefs.IsLocal(Seeker)) return "not the monster";
@@ -409,6 +410,7 @@ namespace HideAndSeekMonster
             _lungeUntil = Time.time + 0.35f;
             var cam = GameRefs.ViewTransform(Seeker);
             Plugin.Log.LogInfo("[Monster] attack pressed");
+            _stAttacks++;
             Send(MsgAttack, SeekerPosition(), cam != null ? cam.forward : Seeker.transform.forward);
             return "ok";
         }
@@ -514,7 +516,7 @@ namespace HideAndSeekMonster
             {
                 // No touch kills any more: the monster has to attack (damage system).
                 // Test mode keeps running so you can respawn dummies (F10) and try more monsters.
-                if (hiders.Count == 0 && AliveDummies().Count == 0 && !_roundTest)
+                if (hiders.Count == 0 && AliveDummies().Count == 0 && !_roundTest && !_stHoldRound)
                 {
                     HostEnd(Winner.Seeker, true);
                     return;
@@ -524,7 +526,7 @@ namespace HideAndSeekMonster
                     HostEnd(Winner.Hiders, true);
                 }
             }
-            else if (Phase == Phase.Hiding && hiders.Count == 0 && !_roundTest)
+            else if (Phase == Phase.Hiding && hiders.Count == 0 && !_roundTest && !_stHoldRound)
             {
                 HostEnd(Winner.Aborted, false);
             }
@@ -1030,6 +1032,7 @@ namespace HideAndSeekMonster
                     case MsgRevived:
                         if (!SenderIsMaster(sender) || !RoundActive) return;
                         Banner(L.PlayerRevived((string)data[2]), new Color(0.4f, 1f, 0.5f), 3f);
+                        _stRevivedSeen++;
                         break;
                     case MsgItemLists:
                         if (!SenderIsMaster(sender)) return;
@@ -1120,6 +1123,9 @@ namespace HideAndSeekMonster
                         if (!SenderIsMaster(sender)) return;
                         OnOwner((int)data[2], (int)data[3], data.Length > 4 && data[4] is bool eqp && eqp);
                         break;
+                    case MsgSelfTest:
+                        OnSelfTestMsg(data);
+                        break;
                     case MsgFreeItem:
                         if (IsHost) HostGiveFreeItem(sender, (string)data[2]);
                         break;
@@ -1160,7 +1166,7 @@ namespace HideAndSeekMonster
         private void HostStartRound()
         {
             if (!IsHost || RoundActive || !InLevel()) return;
-            bool test = Plugin.TestMode.Value || SelfTestRunning;
+            bool test = (Plugin.TestMode.Value || SelfTestRunning) && !SelfTestRealRounds;
             var alive = AllPlayers().Where(IsAlive).ToList();
             if (alive.Count < 2 && SemiFunc.IsMultiplayer() && !test) return;
             if (alive.Count == 0) return;

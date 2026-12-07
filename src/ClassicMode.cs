@@ -125,6 +125,7 @@ namespace HideAndSeekMonster
         {
             _itemOwner[viewId] = actor;
             var me = GameRefs.LocalAvatar;
+            if (me != null && ActorOf(me) == actor) _stLastOwned = viewId;
             if (equip && me != null && ActorOf(me) == actor) StartCoroutine(EquipWhenReady(viewId));
         }
 
