@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.10 (beta)
+- **Small monsters fully in view:** monsters under 1.2 m (Apex Predator, Banger, Gnome, Spewer, Upscream, Bella,
+  Tick, Rugrat …) get a lower third-person camera – before they sat at the bottom edge, half behind the hotbar.
+- Fix: the Upscream no longer launches itself when its Launch hits a training dummy (test mode).
+- Fix: things whirled or flung by the Bowtie's own tornado (saw blades, blenders, traps …) no longer hurt or knock
+  over the monster itself – only the hiders.
+- Self test: also checks that every monster's middle is above the hotbar and that no monster knocks itself over with
+  its own special (and logs what knocked it over).
+
 ## 2.1.9 (beta)
 - **Two-player self test:** `tools/selftest-mp.ps1` starts the game twice (needs the LocalMultiplayer mod) – one
   window hosts and plays the monster, the other joins as hider. Checks the item picker and inventory on the second

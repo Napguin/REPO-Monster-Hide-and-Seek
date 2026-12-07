@@ -139,8 +139,17 @@ namespace HideAndSeekMonster
         {
             // Never lift the camera through the ceiling (tall monsters like Elsa).
             float height = Height;
-            float up = NearestHit(camT.position, Vector3.up, Height + 0.4f);
-            if (up < Height + 0.4f) height = Mathf.Max(0f, up - 0.4f);
+            if (Height >= 0f)
+            {
+                float up = NearestHit(camT.position, Vector3.up, Height + 0.4f);
+                if (up < Height + 0.4f) height = Mathf.Max(0f, up - 0.4f);
+            }
+            else
+            {
+                // lower than the eyes (small monsters): never below the floor
+                float down = NearestHit(camT.position, Vector3.down, -Height + 0.4f);
+                if (down < -Height + 0.4f) height = -Mathf.Max(0f, down - 0.4f);
+            }
             Vector3 pivot = camT.position + Vector3.up * height;
             Vector3 dir = -camT.forward;
             float want = Distance;

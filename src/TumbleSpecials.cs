@@ -30,6 +30,8 @@ namespace HideAndSeekMonster
 
         // ---------------- Launch (Upscream) ----------------
 
+        private const int LaunchDummy = -2; // a test dummy was hit (0 is a real view id in singleplayer!)
+
         private void HostLaunch(Vector3 dir)
         {
             if (!IsHost || Seeker == null) return;
@@ -45,7 +47,7 @@ namespace HideAndSeekMonster
                 d.Stun(1.5f, false);
                 d.transform.position += new Vector3(dir.x, Mathf.Max(dir.y, 0f), dir.z) * 3f;
                 HostDamageDummy(d, Abilities.LaunchDamage, sp, "launch");
-                Send(MsgLaunch, 0, dir);
+                Send(MsgLaunch, LaunchDummy, dir);
                 return;
             }
             if (h == null) { Plugin.Log.LogInfo("[Launch] no hider within range"); Send(MsgLaunch, -1, dir); return; }
@@ -65,6 +67,7 @@ namespace HideAndSeekMonster
                 return;
             }
             if (_monster != null) _monster.PlayAttack();
+            if (viewId == LaunchDummy || localSeeker) return; // the monster never launches itself
             var me = GameRefs.LocalAvatar;
             if (me == null || me.photonView == null || me.photonView.ViewID != viewId) return;
             var tumble = LocalTumble(out _);

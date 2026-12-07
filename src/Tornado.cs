@@ -26,6 +26,21 @@ namespace HideAndSeekMonster
         }
 
         private float _tornadoScanAt, _tornadoPushAt;
+        private Vector3 _tornadoEndPos;
+        private float _tornadoEndAt = -99f;
+
+        /// <summary>Whirled or just flung by the monster's own tornado (blades of valuables, traps …)? Then it must not
+        /// hurt / knock over the monster itself. Works on every PC (only the host knows the caught items).</summary>
+        internal bool IsOwnTornadoThing(Component c)
+        {
+            if (c == null) return false;
+            var rb = c.GetComponentInParent<Rigidbody>();
+            Vector3 p = rb != null ? rb.worldCenterOfMass : c.transform.position;
+            if (rb != null && InAnyTornado(rb)) return true;
+            foreach (var t in _tornados)
+                if (FlatDistance(p, t.Pos) <= Abilities.TornadoCatchRange + 1.5f && p.y > t.Pos.y - 1.5f && p.y < t.Pos.y + 6f) return true;
+            return Time.time - _tornadoEndAt < 3f && Vector3.Distance(p, _tornadoEndPos) < 15f;
+        }
 
         private void TornadoTick()
         {
@@ -36,6 +51,8 @@ namespace HideAndSeekMonster
                 if (IsHost) { HostTornadoItems(t, alive); HostTornadoPlayers(t, alive); }
                 if (!alive)
                 {
+                    _tornadoEndPos = t.Pos;
+                    _tornadoEndAt = Time.time;
                     Effects.Shockwave(t.Pos + Vector3.up, 6f, t.Color, 0.5f);
                     t.Destroy();
                     _tornados.RemoveAt(i);

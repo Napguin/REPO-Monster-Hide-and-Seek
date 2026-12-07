@@ -303,6 +303,17 @@ namespace HideAndSeekMonster
             return true;
         }
 
+        /// <summary>Third-person camera height (relative to the player's eyes) for a monster of height h. Small monsters
+        /// (under 1.2 m) get a camera at "monster height + 0.6 m" above the floor – from the usual height they sat at
+        /// the bottom edge of the picture, half behind the hotbar.</summary>
+        private float CameraHeightFor(float h)
+        {
+            if (h >= 1.2f) return Mathf.Clamp(h - 1.3f, 0.6f, 3f);
+            var cam = GameRefs.MainCamera;
+            float eye = cam != null && Seeker != null ? Mathf.Clamp(cam.transform.position.y - SeekerPosition().y, 0.5f, 2.5f) : 1.5f;
+            return Mathf.Min(0.6f, h + 0.6f - eye);
+        }
+
         private void LocalSeekerTick()
         {
             bool localSeeker = Seeker != null && GameRefs.IsLocal(Seeker);
@@ -316,7 +327,7 @@ namespace HideAndSeekMonster
             }
             float h = _monster != null ? _monster.BodyHeight : 2f;
             ThirdPersonCamera.Distance = Mathf.Max(Plugin.CameraDistance.Value, h * 1.1f + 1.5f);
-            ThirdPersonCamera.Height = Mathf.Clamp(h - 1.3f, 0.6f, 3f);
+            ThirdPersonCamera.Height = CameraHeightFor(h);
             if (!localSeeker) return;
 
             // Own monster body only when the third-person camera really works – otherwise it would block the view.

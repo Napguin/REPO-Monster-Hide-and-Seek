@@ -563,6 +563,8 @@ namespace HideAndSeekMonster
         }
 
         /// <summary>How much of the monster body the third-person camera shows: 2 = all of it, 1 = partly, 0 = nothing.</summary>
+        private Vector3 StLastCentre;
+
         private int MonsterOnScreen(out string where)
         {
             where = "-";
@@ -584,6 +586,7 @@ namespace HideAndSeekMonster
             try
             {
                 vc = cam.WorldToViewportPoint(b.center);
+            StLastCentre = vc;
                 for (int k = 0; k < 9; k++)
                 {
                     Vector3 p = k == 8 ? b.center : b.center + Vector3.Scale(b.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1));
@@ -606,6 +609,7 @@ namespace HideAndSeekMonster
             var notFired = new List<string>();
             var knocked = new List<string>();
             var partly = new List<string>();
+            var low = new List<string>();
             bool overlay = _debugOverlay;
             Vector3 home = PlayerController.instance != null ? PlayerController.instance.transform.position : SeekerPosition();
             for (int i = 0; i < catalog.Count; i++)
@@ -625,6 +629,7 @@ namespace HideAndSeekMonster
                 int onScreen = MonsterOnScreen(out string where);
                 bool ok = !_monster.IsFallback && drawn > 0 && size.magnitude > 0.3f && size.magnitude < 40f && dist >= 0f && dist < 3f && onScreen > 0;
                 if (onScreen == 1) partly.Add(name);
+                if (StLastCentre.y < 0.15f) low.Add($"{name} ({StLastCentre.y:0.00})");
                 string anim = _monster.Clips != null ? "clips" : _monster.Profile != null && _monster.Profile.Proc.Count > 0 ? "procedural" : "none";
                 StLine(ok ? "OK" : "FAIL", "monster " + name,
                     $"{(_monster.IsFallback ? "FALLBACK body, " : "")}{drawn} renderers drawn, size {size.x:0.0}x{size.y:0.0}x{size.z:0.0}, {dist:0.0} m from the player, {where}, animation {anim}, special {_monster.Ability}, 3rd person cam {ThirdPersonCamera.Working}, knocked over {LocalTumbling()}");
@@ -653,8 +658,60 @@ namespace HideAndSeekMonster
             Check("mo-specials", specialErrors.Count == 0 && notFired.Count == 0,
                 specialErrors.Count == 0 && notFired.Count == 0 ? $"all {catalog.Count} specials fired without an error"
                     : string.Join("; ", specialErrors.Concat(notFired.Select(n => "did not fire: " + n))));
+            Check("mo-framing", low.Count == 0, low.Count == 0 ? "every monster's middle is above the hotbar (lower 15 % of the picture)"
+                : "middle of the body in the lower 15 % of the picture (behind the hotbar): " + string.Join(", ", low));
             if (partly.Count > 0) Info("mo-partly", "only partly in the picture (looking straight ahead): " + string.Join(", ", partly));
-            if (knocked.Count > 0) Info("mo-knocked", "monster lay knocked over 2.5 s after its own special: " + string.Join(", ", knocked));
+            Check("mo-knocked", knocked.Count == 0, knocked.Count == 0 ? "no monster knocks itself over with its own special"
+                : "monster lay knocked over 2.5 s after its own special: " + string.Join(", ", knocked));
+        }
+    }
+}
+
+namespace HideAndSeekMonster
+{
+    /// <summary>Self test only: who knocks the monster over? Logs the caller when the local monster starts tumbling.</summary>
+    [HarmonyLib.HarmonyPatch]
+    internal static class SelfTestTumbleDiag
+    {
+        private static System.Collections.Generic.IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            foreach (var name in new[] { "TumbleRequest", "TumbleSet" })
+            {
+                var m = HarmonyLib.AccessTools.Method(typeof(PlayerTumble), name);
+                if (m != null) yield return m;
+            }
+        }
+
+        private static float _loggedAt;
+
+        private static void Prefix(PlayerTumble __instance, bool _isTumbling)
+        {
+            if (!_isTumbling || !HideAndSeekManager.SelfTestRunning || UnityEngine.Time.time < _loggedAt) return;
+            var mgr = HideAndSeekManager.Instance;
+            var seeker = mgr != null ? mgr.Seeker : null;
+            if (seeker == null || !GameRefs.IsLocal(seeker) || Compat.Get<PlayerTumble>(seeker, "tumble") != __instance) return;
+            _loggedAt = UnityEngine.Time.time + 1f;
+            var st = new System.Diagnostics.StackTrace(2, false);
+            var frames = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < st.FrameCount && frames.Count < 6; i++)
+            {
+                var m = st.GetFrame(i).GetMethod();
+                if (m != null) frames.Add(m.DeclaringType?.Name + "." + m.Name);
+            }
+            Plugin.Log.LogWarning("[SelfTest] monster knocked over by: " + string.Join(" <- ", frames));
+        }
+    }
+
+    /// <summary>Self test only: name of the thing that hurts the monster.</summary>
+    [HarmonyLib.HarmonyPatch(typeof(HurtCollider), "PlayerHurt")]
+    internal static class SelfTestHurtDiag
+    {
+        private static void Prefix(HurtCollider __instance, PlayerAvatar _player)
+        {
+            var mgr = HideAndSeekManager.Instance;
+            if (!HideAndSeekManager.SelfTestRunning || mgr == null || _player == null || _player != mgr.Seeker || MonsterHurtFilter.IsOurs(__instance)) return;
+            var root = __instance.transform.root;
+            Plugin.Log.LogWarning($"[SelfTest] monster hit by hurt collider '{__instance.name}' (object '{(root != null ? root.name : "-")}')");
         }
     }
 }

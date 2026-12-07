@@ -50,3 +50,21 @@ namespace HideAndSeekMonster
         private static bool Prefix(HurtCollider __instance) => !MonsterHurtFilter.IsOurs(__instance);
     }
 }
+
+namespace HideAndSeekMonster
+{
+    /// <summary>Bowtie: things whirled / flung by its own tornado (saw blades, blender, traps …) don't hurt or knock over
+    /// the monster – only the hiders.</summary>
+    [HarmonyPatch(typeof(HurtCollider), "PlayerHurt")]
+    internal static class OwnTornadoHurtPatch
+    {
+        private static bool Prefix(HurtCollider __instance, PlayerAvatar _player)
+        {
+            var mgr = HideAndSeekManager.Instance;
+            if (mgr == null || !mgr.RoundActive || _player == null || _player != mgr.Seeker) return true;
+            if (!mgr.IsOwnTornadoThing(__instance)) return true;
+            Plugin.Log.LogInfo($"[Tornado] '{__instance.name}' would hit the monster itself – ignored");
+            return false;
+        }
+    }
+}
