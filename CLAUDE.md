@@ -14,7 +14,10 @@ damit Updates funktionieren), Anzeige-Name „R.E.P.O. Hide 'n Seek“.
 - Die Betas 2.1.1–2.1.7 sind **noch nicht im Spiel getestet**. Interaktive Testliste (Artifact mit Häkchen,
   Napguin hat Zugriff): https://claude.ai/artifact/B69boJr4k9tDXrm5nc6wkk – 22 Punkte, siehe `thunderstore/CHANGELOG.md`
   Abschnitte „2.1.1 (beta)“ bis „2.1.7 (beta)“.
-- Spielversion zuletzt: **v0.5.2** (dieses Update schaltet die InputActions der Mod ab → `Pressed()` in
+- Lokal eingerichtet: .NET 8 SDK, Build per NuGet, `tools/install.sh` installiert ins Gale-Profil, Selbsttest
+  (`src/SelfTest.cs`, Config `Test / SelfTest`) läuft solo durch – Ablauf siehe `BUILD.md`.
+- Spielversion zuletzt: **v0.5.4** (hat Item-Typen geändert: Cart-Kanone/-Laser = gun, Stäbe = launcher → Erkennung
+  der Cart-Kanonen läuft jetzt über den Namen, `IsCartCannon`). Davor v0.5.2 (dieses Update schaltet die InputActions der Mod ab → `Pressed()` in
   `HideAndSeekManager.cs` schaltet sie wieder ein und liest die Tasten notfalls direkt von Maus/Tastatur).
 
 ## Nächste Schritte (vorgeschlagen)
@@ -76,6 +79,7 @@ dotnet build -c Release
 - `ThirdPersonCamera.cs` (Monster), `HiderCamera.cs` (Hider, V). `Menu.cs` (F8), `DebugMenu.cs` (F7, Host),
   `Showcase.cs` (Monster Showcase + How To Play), `Lang.cs` (DE/EN-Texte), `UiUtil.cs` (nur vertikales Scrollen,
   Welt→GUI mit Letterbox).
+- `SelfTest.cs` – automatischer Selbsttest (Solo-Spiel aus dem Hauptmenü, Checks, Screenshots, Spiel beenden).
 - Belegte Nachrichtentypen: 1–33 (u. a. 30 Inspect, 31 Pick, 32 ItemLists, 33 Revived). Neue ab 34.
 
 ## Gelernte Fallstricke

@@ -11,6 +11,19 @@ Die DLL landet in `bin/Release/netstandard2.1/HideAndSeekMonster.dll`.
 Mit `-p:GameDir="C:\Program Files (x86)\Steam\steamapps\common\REPO"` wird sie direkt
 nach `BepInEx\plugins\HideAndSeekMonster` kopiert.
 
+## Lokal installieren & testen (Gale / r2modman)
+```bash
+tools/install.sh "<Profil>/BepInEx"                      # frisch gebaute DLL
+tools/install.sh "<Profil>/BepInEx" test-builds/<zip>    # eine gepackte Beta
+```
+Spiel mit dem Profil starten wie Gale es tut:
+`REPO.exe --doorstop-enabled true --doorstop-target-assembly "<Profil>\BepInEx\core\BepInEx.Preloader.dll"`.
+
+**Selbsttest:** in `<Profil>/BepInEx/config/HideAndSeekMonster.cfg` unter `[Test]` `SelfTest = true` setzen und das
+Spiel starten. Die Mod startet selbst ein Solo-Spiel, prüft alles Prüfbare, schreibt `[SelfTest] OK/FAIL`-Zeilen ins
+`LogOutput.log`, legt `report.txt` + Screenshots in `<Profil>/BepInEx/HideAndSeekSelfTest/` und beendet das Spiel
+(ca. 4 Minuten). Der Schalter geht beim Start von selbst wieder aus.
+
 ## Thunderstore-Paket
 ```bash
 ./pack.sh

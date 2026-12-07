@@ -100,7 +100,7 @@ namespace HideAndSeekMonster
 
         internal static bool IsStartWeapon(Item it) =>
             it != null && !it.disabled && it.prefab != null && it.prefab.IsValid()
-            && (it.itemType == SemiFunc.itemType.melee || it.itemType == SemiFunc.itemType.gun); // melee or a gun of choice
+            && (it.itemType == SemiFunc.itemType.melee || it.itemType == SemiFunc.itemType.gun) && !IsCartCannon(it); // melee or a gun of choice
 
         // ---- ownership ----
         // host: item view id -> which item it was (to give it back if it's gone)
@@ -110,7 +110,13 @@ namespace HideAndSeekMonster
         {
             if (go == null) return;
             var pv = go.GetComponent<PhotonView>() ?? go.GetComponentInChildren<PhotonView>();
-            if (pv == null || pv.ViewID == 0) return;
+            if (pv == null || pv.ViewID == 0)
+            {
+                // singleplayer (test mode, self test): no network id – the host is the owner, equip it directly
+                var eqLocal = go.GetComponent<ItemEquippable>() ?? go.GetComponentInChildren<ItemEquippable>();
+                if (!SemiFunc.IsMultiplayer() && eqLocal != null) StartCoroutine(EquipNow(eqLocal));
+                return;
+            }
             _hostItemKey[pv.ViewID] = key;
             Send(MsgOwner, pv.ViewID, actor, true); // true: the owner puts it straight into the inventory
         }
@@ -134,7 +140,13 @@ namespace HideAndSeekMonster
                 yield return new WaitForSeconds(0.2f);
             }
             if (eq == null) yield break; // doesn't fit into the inventory (cart, bridge …) – stays in front of the player
+            yield return EquipNow(eq);
+        }
+
+        private System.Collections.IEnumerator EquipNow(ItemEquippable eq)
+        {
             yield return new WaitForSeconds(0.4f); // let it land / sync first
+            if (eq == null) yield break;
             var inv = Inventory.instance;
             var grabber = Compat.Static("PhysGrabber", "instance") as PhysGrabber;
             int spot = inv != null ? inv.GetFirstFreeInventorySpotIndex() : -1;

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.8 (beta)
+- **Automatic self test** (`Test / SelfTest` in the config): starts a solo game by itself, checks item roles, picker
+  lists, scores with revives, inventory, the attack lock while grabbing, the hider body in third person and all 28
+  monsters + specials, saves screenshots and a report in `BepInEx/HideAndSeekSelfTest/` and quits the game.
+- Fix for game version 0.5.4: the C.A.R.T. cannon and C.A.R.T. laser are now "guns" in the game – they are banned
+  again (no picker, no start weapon, can't be grabbed in Monster mode). The staffs (Torque, Void, Zero Gravity) are
+  now "launchers" in the game and were banned by mistake – they are shared items again (hiders and hunter).
+- Singleplayer / test mode: handed-out items go into the inventory too.
+
 ## 2.1.7 (beta)
 - Everyone sees a message when a hider gets revived during the round ("… was revived!").
 

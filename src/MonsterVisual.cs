@@ -510,6 +510,24 @@ namespace HideAndSeekMonster
                 foreach (var r in _attackBody.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = !_bodyVisible || _stealthHidden;
         }
 
+        /// <summary>Self test: how many body renderers really draw, how big the body is and how far it is from the player.</summary>
+        internal void VisibleStats(out int drawn, out Vector3 size, out float distance)
+        {
+            drawn = 0; size = Vector3.zero; distance = -1f;
+            if (_body == null) return;
+            Bounds b = default; bool any = false;
+            foreach (var r in _body.GetComponentsInChildren<Renderer>(false))
+            {
+                if (r == null || !r.enabled || r.forceRenderingOff || r is ParticleSystemRenderer || _strayRenderers.Contains(r)) continue;
+                drawn++;
+                if (any) b.Encapsulate(r.bounds); else { b = r.bounds; any = true; }
+            }
+            if (!any) return;
+            size = b.size;
+            var target = FollowTarget();
+            if (target != null) distance = Vector2.Distance(new Vector2(b.center.x, b.center.z), new Vector2(target.position.x, target.position.z));
+        }
+
         private static bool Keep(Component c) =>
             c is Transform || (c is Renderer && !(c is ParticleSystemRenderer)) || c is MeshFilter || c is Animator ||
             c is Light || c is LODGroup;

@@ -47,6 +47,15 @@ You become the monster, training dummies stand around you as hiders, hiding time
 The overlay shows the monster's model info and whether your last attack hit (distance and angle).
 Details are also written to `BepInEx/LogOutput.log`. Dummies only exist on the host's screen.
 
+
+### Automatic self test
+Set `Test / SelfTest = true` in the config and start the game. The mod starts a new solo game from the main menu by
+itself, runs a classic and a monster test round with dummies and checks item roles, picker lists, scoring with
+revives, items going into the inventory, the attack lock while grabbing, the hider body in third person and that all
+monsters are built visibly (one screenshot each) and their specials fire. Results: `[SelfTest]` lines in
+`BepInEx/LogOutput.log` and `BepInEx/HideAndSeekSelfTest/` (`report.txt` + screenshots). Afterwards the test save is
+deleted and the game quits (`Test / SelfTestQuit`). The switch turns itself off when the test starts.
+
 ### Special abilities
 Every monster has one special (**middle mouse** / **F**). The ability bar at the bottom shows the cooldowns (no cooldowns in test mode).
 
@@ -156,6 +165,8 @@ The round settings of the **host** are used for everyone.
 | Seeker / LaserDuration | 3 | Seconds the laser fires |
 | Test / TestMode | false | Solo test mode with training dummies |
 | Test / DummyCount | 4 | Dummies spawned around you in test mode |
+| Test / SelfTest | false | Automatic self test at the next game start (see above) |
+| Test / SelfTestQuit | true | Quit the game when the self test is done |
 | Controls / Attack, Roar, ToggleView | mouse L / mouse R / V | Input System paths, e.g. `<Keyboard>/f` |
 
 ## Credits

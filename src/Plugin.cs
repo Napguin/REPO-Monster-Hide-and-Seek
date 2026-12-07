@@ -18,7 +18,7 @@ namespace HideAndSeekMonster
     {
         public const string Guid = "HideAndSeekMonster";
         public const string Name = "Hide And Seek Monster";
-        public const string Version = "2.1.7";
+        public const string Version = "2.1.8";
 
         internal static ManualLogSource Log;
 
@@ -59,6 +59,8 @@ namespace HideAndSeekMonster
         internal static ConfigEntry<bool> AutoNextRound;
         internal static ConfigEntry<Key> SkipKey;
         internal static ConfigEntry<int> MapLevel;
+        internal static ConfigEntry<bool> SelfTest;
+        internal static ConfigEntry<bool> SelfTestQuit;
 
         private Harmony _harmony;
 
@@ -155,6 +157,11 @@ namespace HideAndSeekMonster
                 "Solo test mode: start a round alone, training dummies act as hiders, debug overlay, F9 = next monster, F10 = spawn dummy, F11 = overlay.");
             TestDummyCount = Config.Bind("Test", "DummyCount", 4,
                 new ConfigDescription("Number of training dummies spawned around you in test mode.", new AcceptableValueRange<int>(0, 20)));
+
+            SelfTest = Config.Bind("Test", "SelfTest", false,
+                "Automatic self test at the next game start: starts a solo game from the main menu, runs test rounds with dummies, checks item roles, picker lists, scores, inventory, attack lock while grabbing and that every monster is visible. Results: [SelfTest] lines in LogOutput.log and BepInEx/HideAndSeekSelfTest/ (report.txt + screenshots). Switches itself off when it starts.");
+            SelfTestQuit = Config.Bind("Test", "SelfTestQuit", true,
+                "Quit the game when the self test is done.");
 
             _harmony = new Harmony(Guid);
             // Patch each class separately: if a game update removed a target, only that feature is lost.

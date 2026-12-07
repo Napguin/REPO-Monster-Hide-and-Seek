@@ -20,11 +20,10 @@ namespace HideAndSeekMonster
         {
             if (item == null) return false;
             string n = ((item.itemName ?? "") + " " + item.name).ToLowerInvariant();
+            if (IsCartCannon(item)) return true;
             switch (item.itemType)
             {
                 case SemiFunc.itemType.melee:
-                    return true;
-                case SemiFunc.itemType.launcher: // cart cannon
                     return true;
                 case SemiFunc.itemType.gun:
                     return !(n.Contains("tranq") || n.Contains("pulse")); // tranq and pulse pistol do no damage
@@ -91,11 +90,11 @@ namespace HideAndSeekMonster
             if (it == null || it.prefab == null || !it.prefab.IsValid()) return ItemRole.None;
             string n = ((it.itemName ?? "") + " " + it.name).ToLowerInvariant();
             if (n.Contains("scout")) return ItemRole.None;                 // not in the gallery
+            if (IsCartCannon(it)) return ItemRole.None;                    // cart cannons are banned
             switch (it.itemType)
             {
                 case SemiFunc.itemType.power_crystal:
                 case SemiFunc.itemType.vehicle:
-                case SemiFunc.itemType.launcher:                            // cart cannons are banned
                     return ItemRole.None;
                 case SemiFunc.itemType.cart:
                     return n.Contains("small") || n.Contains("pocket") ? ItemRole.Both : ItemRole.None; // only the POCKET C.A.R.T.
@@ -112,6 +111,15 @@ namespace HideAndSeekMonster
             if (n.Contains("explosive") || n.Contains("duct") || n.Contains("human") || n.Contains("trap") || n.Contains("zap"))
                 return ItemRole.Hunter;
             return ItemRole.Both; // duck bucket, walkie talkie, bridge, cart, med-kit, defibrillator, orbs, drones, staffs, upgrades
+        }
+
+        /// <summary>C.A.R.T. cannon and C.A.R.T. laser (banned). Game 0.5.4 lists them as guns (before: launcher) and
+        /// uses "launcher" for the staffs – so the name decides.</summary>
+        internal static bool IsCartCannon(Item it)
+        {
+            if (it == null) return false;
+            string n = ((it.itemName ?? "") + " " + it.name).ToLowerInvariant();
+            return n.Contains("cart") && (n.Contains("cannon") || n.Contains("laser"));
         }
 
         private static bool Usable(Item it) => it != null && !it.disabled && it.prefab != null && it.prefab.IsValid();
@@ -257,29 +265,30 @@ namespace HideAndSeekMonster
             if (kb != null && kb[UnityEngine.InputSystem.Key.I].wasPressedThisFrame && !GameRefs.IsTyping) { _freePickOpen = !_freePickOpen; if (_freePickOpen) _freePickSel = -1; }
         }
 
-        private void HostGiveFreeItem(int actor, string key)
+        private GameObject HostGiveFreeItem(int actor, string key)
         {
-            if (!IsHost || !RoundActive || Phase != Phase.Hiding || !_roundFreeItem) return;
+            if (!IsHost || !RoundActive || Phase != Phase.Hiding || !_roundFreeItem) return null;
             var who = AvatarOfActor(actor);
-            if (who == null || !IsAlive(who)) return;
+            if (who == null || !IsAlive(who)) return null;
             bool hunter = who == Seeker;
-            if (!hunter && !_hiderViewIds.Contains(who.photonView.ViewID)) return;
+            if (!hunter && !_hiderViewIds.Contains(who.photonView.ViewID)) return null;
             bool startWeapon = hunter && _roundClassic && !_hostStartWeaponGiven.Contains(actor); // classic hunter: weapon first
             bool classicHunter = hunter && _roundClassic;
-            if (!startWeapon && !_hostFreeItemGiven.Add(actor)) { Plugin.Log.LogInfo($"[FreeItem] {NameOf(who)} already took one"); return; }
+            if (!startWeapon && !_hostFreeItemGiven.Add(actor)) { Plugin.Log.LogInfo($"[FreeItem] {NameOf(who)} already took one"); return null; }
             var sm = StatsManager.instance;
             if (sm == null || sm.itemDictionary == null || !sm.itemDictionary.TryGetValue(key, out var it)
                 || !(startWeapon ? IsStartWeapon(it) : classicHunter ? AllowedHunterExtra(it) : hunter ? AllowedForMonster(it) : AllowedFreeItemForHider(it)))
             {
                 if (!startWeapon) _hostFreeItemGiven.Remove(actor);
                 Plugin.Log.LogInfo($"[FreeItem] '{key}' not allowed");
-                return;
+                return null;
             }
             if (startWeapon) _hostStartWeaponGiven.Add(actor);
             Vector3 f = who.transform.forward; f.y = 0; if (f.sqrMagnitude < 0.01f) f = Vector3.forward;
             var go = SpawnPrefabAt(ItemLabel(key), it.prefab, PlayerPos(who) + f.normalized * 1.2f + Vector3.up * 1f, true); // no message for the host
             HostRegisterOwner(go, actor, key);
             Plugin.Log.LogInfo($"[FreeItem] {NameOf(who)} gets '{key}'");
+            return go;
         }
 
         // ---- picker window: item icons in a grid, grouped by category ----

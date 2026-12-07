@@ -205,6 +205,7 @@ namespace HideAndSeekMonster
             Safe("session", SessionTick);
             Safe("owned items", HostOwnedItemsTick);
             Safe("after-round enemies", AfterRoundEnemiesTick);
+            Safe("self test", SelfTestTick);
 
             if (CursorWanted)
             {
@@ -361,19 +362,7 @@ namespace HideAndSeekMonster
 
             Safe("attack key", () =>
             {
-                if (!Pressed(_attackAction) || Time.time < _attackReadyAt) return;
-                if (StunnedBlocks()) return;
-                if (SeekerGrabbing())
-                {
-                    if (Time.time >= _stunnedMsgAt) { _stunnedMsgAt = Time.time + 1.5f; Banner(L.NoAttackWhileGrabbing, new Color(1f, 0.8f, 0.3f), 1.2f); }
-                    return;
-                }
-                if (AttackBlocked) { Banner(L.NoAttackWhileCharging, Abilities.UnityColor(Charging ? _chargeType : _grabType), 1f); return; }
-                _attackReadyAt = Time.time + Cd(Plugin.AttackCooldown.Value);
-                _lungeUntil = Time.time + 0.35f;
-                var cam = GameRefs.ViewTransform(Seeker);
-                Plugin.Log.LogInfo("[Monster] attack pressed");
-                Send(MsgAttack, SeekerPosition(), cam != null ? cam.forward : Seeker.transform.forward);
+                if (Pressed(_attackAction)) TryLocalAttack();
             });
 
             Safe("roar key", () =>
@@ -402,6 +391,26 @@ namespace HideAndSeekMonster
                     Safe("aim", () => SendUnreliable(MsgAim, _laserAim));
                 }
             }
+        }
+
+        /// <summary>The local monster attacks (attack key, also called by the self test). Returns why it didn't.</summary>
+        internal string TryLocalAttack()
+        {
+            if (Seeker == null || !GameRefs.IsLocal(Seeker)) return "not the monster";
+            if (Time.time < _attackReadyAt) return "cooldown";
+            if (StunnedBlocks()) return "stunned";
+            if (SeekerGrabbing())
+            {
+                if (Time.time >= _stunnedMsgAt) { _stunnedMsgAt = Time.time + 1.5f; Banner(L.NoAttackWhileGrabbing, new Color(1f, 0.8f, 0.3f), 1.2f); }
+                return "grabbing";
+            }
+            if (AttackBlocked) { Banner(L.NoAttackWhileCharging, Abilities.UnityColor(Charging ? _chargeType : _grabType), 1f); return "blocked"; }
+            _attackReadyAt = Time.time + Cd(Plugin.AttackCooldown.Value);
+            _lungeUntil = Time.time + 0.35f;
+            var cam = GameRefs.ViewTransform(Seeker);
+            Plugin.Log.LogInfo("[Monster] attack pressed");
+            Send(MsgAttack, SeekerPosition(), cam != null ? cam.forward : Seeker.transform.forward);
+            return "ok";
         }
 
         // =====================================================================
@@ -567,22 +576,36 @@ namespace HideAndSeekMonster
         /// <summary>Remembers when each hider was eliminated (eaten, or died any other way / left).</summary>
         private void RecordEliminations(List<PlayerAvatar> aliveHiders)
         {
-            foreach (int id in _hiderViewIds)
-            {
-                // revived (defibrillator …): back in the game – may still survive or die again later
-                if (_hiderOutTime.ContainsKey(id) && aliveHiders.Any(p => p.photonView.ViewID == id))
+            var alive = new HashSet<int>(aliveHiders.Select(p => p.photonView.ViewID));
+            UpdateEliminations(_hiderViewIds, alive, _hiderOutTime, _roundTest ? null : _seekerKilled, Time.time,
+                id => FindByViewId(id) != null,
+                id =>
                 {
-                    _hiderOutTime.Remove(id);
                     Plugin.Log.LogInfo($"[Score] {NameOf(FindByViewId(id))} was revived – counts as alive again");
                     if (IsHost) Send(MsgRevived, NameOf(FindByViewId(id))); // everyone sees it
+                });
+        }
+
+        /// <summary>
+        /// Pure scoring step (also used by the self test): a hider who is gone gets an elimination time, a revived one
+        /// loses it again. The hunter gets a point for EVERY hider that dies, no matter what killed them (traps, map
+        /// hazards, the Swarm ...) – only players who left the game don't count; the set counts each hider once.
+        /// </summary>
+        internal static void UpdateEliminations(IEnumerable<int> hiderIds, ICollection<int> aliveIds, Dictionary<int, float> outTime,
+            ISet<int> seekerKilled, float now, System.Func<int, bool> stillInGame, System.Action<int> onRevived)
+        {
+            foreach (int id in hiderIds)
+            {
+                // revived (defibrillator …): back in the game – may still survive or die again later
+                if (outTime.ContainsKey(id) && aliveIds.Contains(id))
+                {
+                    outTime.Remove(id);
+                    onRevived?.Invoke(id);
                     continue;
                 }
-                if (_hiderOutTime.ContainsKey(id)) continue;
-                if (aliveHiders.Any(p => p.photonView.ViewID == id)) continue;
-                _hiderOutTime[id] = Time.time;
-                // rules: the hunter gets a point for EVERY hider that dies, no matter what killed them (traps, map
-                // hazards, the Swarm ...) – only players who left the game don't count
-                if (!_roundTest && FindByViewId(id) != null) _seekerKilled.Add(id);
+                if (outTime.ContainsKey(id) || aliveIds.Contains(id)) continue;
+                outTime[id] = now;
+                if (seekerKilled != null && stillInGame(id)) seekerKilled.Add(id);
             }
         }
 
@@ -596,16 +619,7 @@ namespace HideAndSeekMonster
             if (_roundTest || _roundSeekerId < 0) return;
             RecordEliminations(AliveHiders());
 
-            int h = _hiderViewIds.Count;
-            var round = new Dictionary<int, int>();
-            foreach (int id in _hiderViewIds)
-            {
-                bool survived = !_hiderOutTime.TryGetValue(id, out float t);
-                if (survived) { round[id] = h; continue; }
-                // number of hiders who died before this one
-                round[id] = _hiderOutTime.Count(kv => kv.Key != id && kv.Value < t - 0.05f);
-            }
-            round[_roundSeekerId] = _seekerKilled.Count;
+            var round = RoundPoints(_hiderViewIds, _hiderOutTime, _roundSeekerId, _seekerKilled.Count);
 
             foreach (var kv in round)
             {
@@ -625,6 +639,22 @@ namespace HideAndSeekMonster
             Plugin.Log.LogInfo("[Score] " + string.Join(", ", names.Select((n, i) => $"{n} +{roundPts[i]} = {totals[i]}")));
             Send(MsgScore, names, roundPts, totals, seeker, true);
             _roundSeekerId = -1;
+        }
+
+        /// <summary>Points of one round (pure, also used by the self test).</summary>
+        internal static Dictionary<int, int> RoundPoints(ICollection<int> hiderIds, Dictionary<int, float> outTime, int seekerId, int seekerKills)
+        {
+            int h = hiderIds.Count;
+            var round = new Dictionary<int, int>();
+            foreach (int id in hiderIds)
+            {
+                bool survived = !outTime.TryGetValue(id, out float t);
+                if (survived) { round[id] = h; continue; }
+                // number of hiders who died before this one
+                round[id] = outTime.Count(kv => kv.Key != id && kv.Value < t - 0.05f);
+            }
+            round[seekerId] = seekerKills;
+            return round;
         }
 
         private void HostResetScores()
@@ -1130,7 +1160,7 @@ namespace HideAndSeekMonster
         private void HostStartRound()
         {
             if (!IsHost || RoundActive || !InLevel()) return;
-            bool test = Plugin.TestMode.Value;
+            bool test = Plugin.TestMode.Value || SelfTestRunning;
             var alive = AllPlayers().Where(IsAlive).ToList();
             if (alive.Count < 2 && SemiFunc.IsMultiplayer() && !test) return;
             if (alive.Count == 0) return;
