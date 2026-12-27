@@ -236,6 +236,14 @@ namespace HideAndSeekMonster
                     string n = NameOf(me);
                     int i = System.Array.IndexOf(_sbNames, n);
                     Rep("INFO", "score", i < 0 ? $"'{n}' not on the scoreboard" : $"hider sees: round +{_sbRound[i]}, total {_sbTotal[i]}");
+                    // the F8 menu of a player who isn't host: volume slider wide enough to use
+                    _rulesW = 0f;
+                    _menuOpen = true;
+                    yield return new WaitForSeconds(0.5f);
+                    Shot("hider_menu");
+                    yield return null; yield return null;
+                    _menuOpen = false;
+                    RepCheck("menu-volume", !IsHost && _rulesW > 150f, $"menu of a player who isn't host: volume slider {_rulesW:0} px wide (screenshot hider_menu)");
                     break;
                 }
                 case "done":

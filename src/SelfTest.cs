@@ -749,6 +749,12 @@ namespace HideAndSeekMonster
                     yield return new WaitForSeconds(0.3f);
                     if (banner) end = false;
                 }
+                if (!ever && go != null)
+                {
+                    Vector3 eye = cam.transform.position, at = pgo.transform.position;
+                    string hitName = Physics.Raycast(eye, at - eye, out var block, 10f, ~0, QueryTriggerInteraction.Ignore) ? $"{block.collider.name} at {block.distance:0.0} m" : "nothing";
+                    Info("ban-miss", $"'{key}' is {Vector3.Distance(eye, at):0.0} m away ({at - eye}), first thing in the line of sight: {hitName}");
+                }
                 Check((banWant ? "ban " : "grab ") + key, ever && end == !banWant,
                     $"'{ItemLabel(key)}' ({ItemOf(key).itemType}): click reached it {ever}, still in the hand after 1.2 s {end}, message '{_bannerText}'");
                 if (go != null) Destroy(go);

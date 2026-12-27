@@ -213,7 +213,7 @@ The round settings of the **host** are used for everyone.
 | Seeker / InfiniteStamina | true | Monster never runs out of stamina |
 | Seeker / Invincible | false | Monster can't be damaged (off: hiders may kill it with traps and win) |
 | Seeker / BlindWhileHiding | true | Black screen for the monster while the others hide |
-| Seeker / MonsterVolume | 0.5 | Volume of the monster sounds on your PC (1 = as before 2.1.15) |
+| Seeker / MonsterVolume | 0.5 | Volume of the monster sounds on your PC, also in the F8 menu for every player (1 = as before 2.1.15) |
 | Seeker / MonsterScale | 1.0 | Size of the monster model |
 | Round / SeekerChoosesMonster | true | Seeker picks their monster while the others hide |
 | Seeker / CanGrab | true | Monster can grab (needed for doors) |

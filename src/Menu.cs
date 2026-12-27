@@ -55,7 +55,7 @@ namespace HideAndSeekMonster
 
             float pw = big ? Mathf.Min(sw - 40 * u, 1400 * u) : Mathf.Min(sw - 40 * u, 1100 * u);
             int scoreLines = Mathf.Max(1, _sbNames.Length) + (IsHost && _sbNames.Length > 0 ? 2 : 0);
-            float simpleH = 74 * u + 40 * u + (RoundActive ? (IsHost ? 130 * u : 70 * u) : 40 * u) + 50 * u + scoreLines * 26 * u + 30 * u;
+            float simpleH = 74 * u + 40 * u + (RoundActive ? (IsHost ? 130 * u : 70 * u) : 40 * u) + 50 * u + scoreLines * 26 * u + 30 * u + 75 * u; // 75: volume slider
             float ph = big ? Mathf.Min(sh - 40 * u, 860 * u) : Mathf.Min(sh - 40 * u, simpleH);
             var panel = new Rect((sw - pw) / 2f, (sh - ph) / 2f, pw, ph);
             GUI.DrawTexture(panel, Tex(new Color(0.06f, 0.045f, 0.05f, 1f)));
@@ -359,6 +359,11 @@ namespace HideAndSeekMonster
                 if (Seeker != null) GUILayout.Label(L.MonsterSpecialInfo($"{NameOf(Seeker)}: {_monsterName}", _monster != null ? Abilities.Name(_monster.Ability) : "-"), _mSmall);
                 if (IsHost && GUILayout.Button(L.Abort, _chBtnMain, GUILayout.Height(44 * u))) Send(MsgEnd, (int)Winner.Aborted);
             }
+
+            // everyone (also players who aren't host): the monster volume on their own PC
+            GUILayout.Space(12 * u);
+            _rulesW = Mathf.Min(body.width, 480 * u); // only set by the host's big menu otherwise
+            Plugin.MonsterVolume.Value = MenuSlider(L.MonsterVolume, Plugin.MonsterVolume.Value, 0f, 1f, "x", 2, u);
 
             GUILayout.Space(12 * u);
             GUILayout.Label(L.ScoreTitle, _mSection);

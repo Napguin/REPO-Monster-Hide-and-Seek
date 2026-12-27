@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.1.16 (beta)
+- The **monster volume** slider is in the F8 menu for every player now, not only for the host – also during a round.
+
 ## 2.1.15 (beta)
 - **Item time inside the truck:** everyone can walk around, the truck door is closed and opens when the hiding time
   starts. With *Blind monster while hiding* the hunter still stands still.

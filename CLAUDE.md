@@ -10,7 +10,7 @@ damit Updates funktionieren), Anzeige-Name „R.E.P.O. Hide 'n Seek“.
 - Mittester: SongoCat, MadKitKat, Looley18, Stewberryicetea (Special thanks).
 
 ## Stand (Übergabe aus der Cloud-Sitzung)
-- **Live auf Thunderstore:** 2.1.0. **Aktuelle Beta:** 2.1.15 (`test-builds/HideAndSeekMonster-2.1.15-beta.zip`).
+- **Live auf Thunderstore:** 2.1.0. **Aktuelle Beta:** 2.1.16 (`test-builds/HideAndSeekMonster-2.1.16-beta.zip`).
 - Die Betas seit 2.1.1 sind durch den automatischen Selbsttest gelaufen (solo + zwei Fenster), aber noch **nicht von
   Menschen in einer echten Runde** getestet. Testliste (Artifact mit Häkchen, Napguin hat Zugriff):
   https://claude.ai/artifact/B69boJr4k9tDXrm5nc6wkk

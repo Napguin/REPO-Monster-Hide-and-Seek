@@ -13,7 +13,7 @@ namespace HideAndSeekMonster
             InputSystem.QueueStateEvent(Keyboard.current, new UnityEngine.InputSystem.LowLevel.KeyboardState(keys));
 
         /// <summary>Holds W for a moment; returns how far the player got.</summary>
-        private IEnumerator StWalk(float seconds, float[] dist)
+        private IEnumerator StWalk(float seconds, float[] dist, bool press = true)
         {
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             var pc = PlayerController.instance;
@@ -21,7 +21,7 @@ namespace HideAndSeekMonster
             float max = 0f;
             for (float t = 0f; t < seconds; t += Time.deltaTime)
             {
-                StKeys(Key.W);
+                if (press) StKeys(Key.W);
                 max = Mathf.Max(max, FlatDistance(a, pc.transform.position));
                 yield return null;
             }
@@ -60,6 +60,8 @@ namespace HideAndSeekMonster
         {
             if (!Check("gate-pick", Picking && _gate != null, $"item time {Picking}, truck door found {_gate != null}")) yield break;
             bool blind = _roundBlind;
+            Vector3 startPos = PlayerController.instance.transform.position;
+            Quaternion startAim = Quaternion.Euler(0, GameRefs.MainCamera.transform.eulerAngles.y, 0);
             _pickEndAt = Time.time + 60f;
             yield return new WaitForSeconds(1f);
             float shut = _gate.transform.position.y - _gate.startYPosition;
@@ -68,6 +70,8 @@ namespace HideAndSeekMonster
             var d = new float[1];
             _roundBlind = true; // hunter: frozen when blind
             yield return new WaitForSeconds(0.3f);
+            yield return StWalk(1f, d, false); // no key: still sliding / pushed after the teleport?
+            float drift = d[0];
             yield return StWalk(1f, d);
             float frozen = d[0], free = 0f;
             _roundBlind = false;
@@ -79,7 +83,7 @@ namespace HideAndSeekMonster
                 yield return StWalk(1f, d);
                 free = Mathf.Max(free, d[0]);
             }
-            Check("gate-walk", frozen < 0.2f && free > 0.5f, $"item time: blind hunter moved {frozen:0.00} m, not blind {free:0.0} m");
+            Check("gate-walk", frozen < 0.2f && free > 0.5f, $"item time: blind hunter moved {frozen:0.00} m (before, without a key: {drift:0.00} m), not blind {free:0.0} m");
             // really walk against the closed door
             Vector3 door = _gate.doorMesh != null ? _gate.doorMesh.position : _gate.transform.position;
             Vector3 to = door - PlayerController.instance.transform.position; to.y = 0;
@@ -104,6 +108,10 @@ namespace HideAndSeekMonster
             Check("gate-open", open > 2f && Phase == Phase.Hiding && d[0] < 0.2f, $"hiding time: door {open:0.0} m up, hunter frozen ({d[0]:0.00} m)");
             Shot("truck_open");
             _roundBlind = blind;
+            // back to where the round started: the next steps need room in front of the player
+            TeleportLocal(startPos);
+            CameraAim.Instance.SetPlayerAim(startAim, true);
+            yield return new WaitForSeconds(0.5f);
         }
 
         /// <summary>The mouse moves the view – but not while a menu is open.</summary>
@@ -124,6 +132,7 @@ namespace HideAndSeekMonster
                 StMouse(false);
                 yield return null;
                 moved[i] = Mathf.Abs(Mathf.DeltaAngle(a, aim.aimHorizontal));
+                if (i == 1) { Shot("menu_simple"); yield return null; yield return null; } // the menu every player sees
             }
             _menuOpen = false;
             Check("menu-mouse", moved[0] > 1f && moved[1] < 0.01f, $"same mouse movement: view turns {moved[0]:0.0}°, with the menu open {moved[1]:0.00}°");
@@ -147,15 +156,26 @@ namespace HideAndSeekMonster
         private IEnumerator StVolume()
         {
             float saved = Plugin.MonsterVolume.Value;
-            var sum = new float[2];
-            for (int i = 0; i < 2; i++)
+            var vol = new float[2];
+            int n = 0, half = 0;
+            float loudest = 0f;
+            var seed = Random.state;
+            for (int k = 0; k < 24; k++)
             {
-                Plugin.MonsterVolume.Value = i == 0 ? 1f : 0.5f;
-                for (int k = 0; k < 12; k++) { _monster.PlayAttack(); yield return null; sum[i] += _monster.LastVolume; yield return new WaitForSeconds(0.05f); }
+                for (int i = 0; i < 2; i++)
+                {
+                    Plugin.MonsterVolume.Value = i == 0 ? 1f : 0.5f;
+                    Random.InitState(1000 + k); // the same sound with the same random loudness both times
+                    if (k % 2 == 0) _monster.PlayAttack(); else _monster.PlayRoar();
+                    vol[i] = _monster.LastVolume;
+                }
+                loudest = Mathf.Max(loudest, vol[0]);
+                if (vol[0] > 0f) { n++; if (Mathf.Abs(vol[1] / vol[0] - 0.5f) < 0.01f) half++; }
+                yield return new WaitForSeconds(0.05f);
             }
+            Random.state = seed;
             Plugin.MonsterVolume.Value = saved;
-            float ratio = sum[0] > 0f ? sum[1] / sum[0] : -1f;
-            Check("volume", ratio > 0.35f && ratio < 0.65f, $"12 attack sounds: average {sum[0] / 12:0.00} at 1, {sum[1] / 12:0.00} at 0.5 (ratio {ratio:0.00}); setting now {saved:0.00}");
+            Check("volume", n >= 12 && half == n, $"{half} of {n} attack / roar sounds exactly half as loud at 0.5 as at 1 (loudest at 1: {loudest:0.00}); setting now {saved:0.00}");
         }
 
         private void StTurnOrder()
