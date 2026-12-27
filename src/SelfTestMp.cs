@@ -51,7 +51,11 @@ namespace HideAndSeekMonster
                 _stLastCmdAt = Time.realtimeSinceStartup;
                 StartCoroutine(StClientCmd(a, b));
             }
-            else if (kind == "rep" && SelfTestRole == "host")
+            else if (kind == "pos" && IsStHost)
+            {
+                _stPos = StVec(a); _stFwd = StVec(b);
+            }
+            else if (kind == "rep" && IsStHost)
             {
                 if (a == "ack") { _stAcks.Add(b); return; }
                 int c = b.IndexOf(": ");
@@ -123,6 +127,9 @@ namespace HideAndSeekMonster
                     RepCheck("it-inv", eq != null && eq.IsEquipped(), $"'{ItemLabel(arg)}' {(pv == null ? "never arrived" : eq != null && eq.IsEquipped() ? "jumped into the hider's inventory" : "is NOT in the inventory")}");
                     break;
                 }
+                case "monready": case "attack": case "special": case "tornado": case "pos": case "startweapon": case "fire":
+                    yield return StClientCmd2(cmd, arg);
+                    break;
                 case "hello":
                     break;
                 case "pickdone":
@@ -338,7 +345,7 @@ namespace HideAndSeekMonster
             }
         }
 
-        private IEnumerator StMpHostRun()
+        private IEnumerator StMpHostRun(bool second)
         {
             SelfTestRunning = true;
             SelfTestRealRounds = true;
@@ -348,7 +355,7 @@ namespace HideAndSeekMonster
             yield return StStep("mp-lobby", StMpLobby());
             if (_stLevelOk && StOther() != null)
             {
-                yield return StStep("mp-rounds", StMpRounds());
+                yield return StStep("mp-rounds", second ? StMpRounds2() : StMpRounds());
             }
             _stHoldRound = false;
             Plugin.Mode.Value = mode;
@@ -356,7 +363,7 @@ namespace HideAndSeekMonster
             yield return StCmd("done", "", 5f);
 
             // a new lobby resets points and item owners
-            yield return StStep("lb-reset", StMpLobbyReset());
+            if (!second) yield return StStep("lb-reset", StMpLobbyReset());
             yield return StFinish();
         }
 
@@ -370,7 +377,14 @@ namespace HideAndSeekMonster
             yield return WaitUntil(() => SafeBool(SemiFunc.RunIsLobbyMenu), 120f);
             // tools/selftest-mp.ps1 starts the hider window at this line: only when the room really exists, otherwise it
             // tries the lobby of the previous run
-            yield return WaitUntil(() => PhotonNetwork.InRoom, 60f);
+            // hosting first asks for a lobby password: confirm it without one
+            for (float t = 0f; t < 60f && !PhotonNetwork.InRoom; t += 1f)
+            {
+                var pw = Object.FindObjectOfType<MenuPagePassword>();
+                if (pw != null) { Plugin.Log.LogInfo("[SelfTest] host: no lobby password"); Compat.Call(pw, "ConfirmButton"); }
+                yield return new WaitForSeconds(1f);
+            }
+            if (!PhotonNetwork.InRoom) { Check("mp-online", false, "Steam / Photon did not open a lobby within 60 s – nothing tested, please run again"); yield break; }
             yield return new WaitForSeconds(2f);
             Plugin.Log.LogInfo($"[SelfTest] host: lobby is open ({PhotonNetwork.InRoom}) – waiting for the hider window");
             yield return WaitUntil(() => AllPlayers().Count >= 2, 300f);

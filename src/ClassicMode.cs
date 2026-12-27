@@ -70,8 +70,9 @@ namespace HideAndSeekMonster
         }
 
         /// <summary>
-        /// Rules (How To Play): melee weapons have infinite uses during a round. Guns have limited ammo – they use up
-        /// their battery like in the game and are full again at the next round start. The hiders' tranq / pulse pistol
+        /// Rules: melee weapons have infinite uses during a round, and so has the classic hunter's start weapon (melee or
+        /// gun). Every other gun has limited ammo – it uses up its battery like in the game
+        /// and is full again at the next round start. The hiders' tranq / pulse pistol
         /// is limited to 2 shots instead (ItemRules), so its battery doesn't count. Staffs, drones … are normal items.
         /// </summary>
         internal static bool KeepsEnergy(Component c)
@@ -80,8 +81,20 @@ namespace HideAndSeekMonster
             if (mgr == null || !mgr.RoundActive || c == null) return false;
             var it = ItemOf(c);
             if (it == null) return false;
-            if (it.itemType == SemiFunc.itemType.melee) return true;
-            return PistolRuleActive(c) && mgr.IsHiderAvatar(HolderOf(c));
+            if (it.itemType == SemiFunc.itemType.melee || IsHandedStartWeapon(c)) return true;
+            return PistolRuleActive(c) && mgr.IsHiderAvatar(ShooterOf(c));
+        }
+
+        // the classic hunter's start weapon of this round (every PC; singleplayer items have no network id)
+        private static readonly HashSet<int> _startWeaponViews = new HashSet<int>();
+        private static readonly HashSet<GameObject> _startWeaponObjects = new HashSet<GameObject>();
+
+        private static bool IsHandedStartWeapon(Component c)
+        {
+            if (Instance == null || !Instance.ClassicActive) return false;
+            var pv = c.GetComponent<PhotonView>() ?? c.GetComponentInParent<PhotonView>();
+            if (pv == null) return false;
+            return pv.ViewID != 0 ? _startWeaponViews.Contains(pv.ViewID) : _startWeaponObjects.Contains(pv.gameObject);
         }
 
         private int SeekerActor => Seeker != null ? ActorOf(Seeker) : -999;
@@ -97,19 +110,20 @@ namespace HideAndSeekMonster
         // host: item view id -> which item it was (to give it back if it's gone)
         private readonly Dictionary<int, string> _hostItemKey = new Dictionary<int, string>();
 
-        private void HostRegisterOwner(GameObject go, int actor, string key)
+        private void HostRegisterOwner(GameObject go, int actor, string key, bool startWeapon = false)
         {
             if (go == null) return;
             var pv = go.GetComponent<PhotonView>() ?? go.GetComponentInChildren<PhotonView>();
             if (pv == null || pv.ViewID == 0)
             {
+                if (startWeapon && pv != null) _startWeaponObjects.Add(pv.gameObject);
                 // singleplayer (test mode, self test): no network id – the host is the owner, equip it directly
                 var eqLocal = go.GetComponent<ItemEquippable>() ?? go.GetComponentInChildren<ItemEquippable>();
                 if (!SemiFunc.IsMultiplayer() && eqLocal != null) StartCoroutine(EquipNow(eqLocal));
                 return;
             }
             _hostItemKey[pv.ViewID] = key;
-            Send(MsgOwner, pv.ViewID, actor, true); // true: the owner puts it straight into the inventory
+            Send(MsgOwner, pv.ViewID, actor, true, startWeapon); // true: the owner puts it straight into the inventory
         }
 
         private void OnOwner(int viewId, int actor, bool equip)
@@ -333,6 +347,26 @@ namespace HideAndSeekMonster
     internal static class KeepEnergyBarPatch
     {
         private static bool Prefix(ItemBattery __instance) => !HideAndSeekManager.KeepsEnergy(__instance);
+    }
+
+    // some guns take the energy for a shot directly, without RemoveFullBar / Drain
+    [HarmonyLib.HarmonyPatch(typeof(ItemGun), "ShootRPC")]
+    internal static class KeepEnergyShootPatch
+    {
+        private static void Prefix(ItemGun __instance, out float __state)
+        {
+            var b = __instance.GetComponent<ItemBattery>();
+            __state = b != null ? b.batteryLife : -1f;
+        }
+
+        private static void Postfix(ItemGun __instance, float __state, bool __runOriginal)
+        {
+            if (!__runOriginal) return;
+            HideAndSeekManager.StShots++;
+            if (__state < 0f || !HideAndSeekManager.KeepsEnergy(__instance)) return;
+            var b = __instance.GetComponent<ItemBattery>();
+            if (b != null && b.batteryLife < __state) b.batteryLife = __state;
+        }
     }
 
     // ---- hiders can't put the hunter's weapons into their inventory ----

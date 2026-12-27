@@ -10,7 +10,7 @@ damit Updates funktionieren), Anzeige-Name „R.E.P.O. Hide 'n Seek“.
 - Mittester: SongoCat, MadKitKat, Looley18, Stewberryicetea (Special thanks).
 
 ## Stand (Übergabe aus der Cloud-Sitzung)
-- **Live auf Thunderstore:** 2.1.0. **Aktuelle Beta:** 2.1.12 (`test-builds/HideAndSeekMonster-2.1.12-beta.zip`).
+- **Live auf Thunderstore:** 2.1.0. **Aktuelle Beta:** 2.1.13 (`test-builds/HideAndSeekMonster-2.1.13-beta.zip`).
 - Die Betas seit 2.1.1 sind durch den automatischen Selbsttest gelaufen (solo + zwei Fenster), aber noch **nicht von
   Menschen in einer echten Runde** getestet. Testliste (Artifact mit Häkchen, Napguin hat Zugriff):
   https://claude.ai/artifact/B69boJr4k9tDXrm5nc6wkk
@@ -80,7 +80,7 @@ dotnet build -c Release
   `Showcase.cs` (Monster Showcase + How To Play), `Lang.cs` (DE/EN-Texte), `UiUtil.cs` (nur vertikales Scrollen,
   Welt→GUI mit Letterbox).
 - `SelfTest.cs` – automatischer Selbsttest (Solo-Spiel aus dem Hauptmenü, Checks, Screenshots, Spiel beenden).
-  `SelfTestMp.cs` – Zwei-Spieler-Selbsttest (Host = Monster steuert, Hider-Fenster führt Befehle aus).
+  `SelfTestMp2.cs` – Mitspieler als Monster / Classic-Jäger (`-Test host2`). `SelfTestMp.cs` – Zwei-Spieler-Selbsttest (Host = Monster steuert, Hider-Fenster führt Befehle aus).
 - Belegte Nachrichtentypen: 1–34 (u. a. 30 Inspect, 31 Pick, 32 ItemLists, 33 Revived, 34 SelfTest). Neue ab 35.
 
 ## Gelernte Fallstricke
@@ -100,8 +100,12 @@ dotnet build -c Release
 - Selbsttests müssen die Sache wirklich tun (benutzen, klicken, Blick geradeaus) und bei 0 geprüften Fällen FAIL
   melden – mehrere frühere „OK“ waren wertlos, weil sie nur simuliert oder gar nichts geprüft haben.
 
-- Energie-Regel (Regelseite, von Napguin bestätigt): Nahkampf unendlich, Guns begrenzte Munition ohne Nachladen, Tranq/
+- Energie-Regel (Regelseite, von Napguin bestätigt): Nahkampf unendlich, **Startwaffe des Classic-Jägers
+  unendlich (auch Guns)**, andere Guns begrenzte Munition ohne Nachladen, Tranq/
   Pulse der Hider 2 Schuss, Stäbe/Drohnen usw. normale Batterie (`KeepsEnergy`); Rundenstart lädt alles auf.
+
+- Beim Rangeln halten zwei Spieler dieselbe Gun – wer schießt, steht in `ItemToggle.playerTogglePhotonID` (`ShooterOf`).
+- Beim Hosten öffnet das Spiel ein Passwort-Fenster und wartet; der Selbsttest bestätigt es selbst.
 
 ## Offene Fragen / Ideen
 - Punkte für Überlebende: How-To-Play-Seite sagt „3 Punkte“, Mod gibt „Anzahl Hider“ – noch nicht entschieden.

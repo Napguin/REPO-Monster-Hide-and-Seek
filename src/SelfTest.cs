@@ -31,8 +31,8 @@ namespace HideAndSeekMonster
             if (role == null && !Plugin.SelfTest.Value) return;
             _stStarted = true;
             if (role == null) Plugin.SelfTest.Value = false; // one run per switch-on
-            StPrepareDir(role == "client" ? "client" : role == "host" ? "host" : null);
-            if (role == "host") StartCoroutine(StMpHostRun());
+            StPrepareDir(role == "client" ? "client" : role == "host" || role == "host2" ? role : null);
+            if (role == "host" || role == "host2") StartCoroutine(StMpHostRun(role == "host2"));
             else if (role == "client") StartCoroutine(StClientRun());
             else if (role != null && role.StartsWith("monsters")) StartCoroutine(StMonstersOnly());
             else if (role == "ammo") StartCoroutine(StAmmoOnly());
@@ -141,9 +141,12 @@ namespace HideAndSeekMonster
                 yield return StStep("items", StItemChecks());
                 yield return StStep("scores", StScoreChecks());
                 Plugin.Mode.Value = GameMode.Classic;
-                yield return StStep("classic", StClassicRound());
+                yield return StStep("classic", StClassicRound(false));
                 Plugin.Mode.Value = GameMode.Monster;
                 yield return StStep("monster", StMonsterRound());
+                // last: its shots (shockwaves, darts) knock the player over in the narrow truck
+                Plugin.Mode.Value = GameMode.Classic;
+                yield return StStep("classic-ammo", StClassicRound(true));
             }
             Plugin.Mode.Value = mode;
             if (RoundActive && IsHost) HostEnd(Winner.Aborted, false);
@@ -320,7 +323,7 @@ namespace HideAndSeekMonster
 
         private Item ItemOf(string key) => StatsManager.instance.itemDictionary.TryGetValue(key, out var it) ? it : null;
 
-        private IEnumerator StClassicRound()
+        private IEnumerator StClassicRound(bool ammo)
         {
             try { Inventory.instance?.ForceUnequip(); } catch { /* empty anyway */ }
             yield return new WaitForSeconds(1f);
@@ -337,7 +340,7 @@ namespace HideAndSeekMonster
             bool equipped = eq != null && eq.IsEquipped();
             Check("it-classic", equipped, $"start weapon '{ItemLabel(key)}' {(equipped ? "is in the inventory" : go == null ? "was not spawned" : "is NOT in the inventory")}");
             Shot("01_classic_start_weapon");
-            yield return StStep("ammo", StAmmo());
+            if (ammo) yield return StStep("ammo", StAmmo());
             HostEnd(Winner.Aborted, false);
             yield return WaitUntil(() => !RoundActive, 5f);
         }
@@ -351,7 +354,7 @@ namespace HideAndSeekMonster
             if (InLevel() && GameRefs.LocalAvatar != null)
             {
                 Plugin.Mode.Value = GameMode.Classic;
-                yield return StStep("classic", StClassicRound());
+                yield return StStep("classic", StClassicRound(true));
             }
             Plugin.Mode.Value = mode;
             yield return StFinish();
@@ -407,6 +410,33 @@ namespace HideAndSeekMonster
             }
             Check("ammo-guns", guns.Count > 0 && badGuns.Count == 0, $"shots until empty, no recharging: {string.Join(", ", guns)}" + (badGuns.Count > 0 ? " – problems: " + string.Join("; ", badGuns) : ""));
             Check("ammo-others", others.Count > 0 && badOthers.Count == 0, $"melee keeps its energy, staffs use it: {string.Join(", ", others)}" + (badOthers.Count > 0 ? " – problems: " + string.Join("; ", badOthers) : ""));
+            // the start weapon – every gun once – never runs out; the same gun as second item does
+            var start = new List<string>(); var badStart = new List<string>();
+            try { Inventory.instance?.ForceUnequip(); } catch { /* empty */ }
+            foreach (var gunKey in StartWeaponList().Where(k => ItemOf(k).itemType == SemiFunc.itemType.gun).ToList())
+                for (int second = 0; second < 2; second++)
+                {
+                    if (second == 1 && gunKey != "Item Gun Shotgun") break;
+                    _pickEndAt = Mathf.Max(_pickEndAt, Time.time + 30f); _phaseEndTime = Time.time + 60f;
+                    if (second == 0) _hostStartWeaponGiven.Clear(); else _hostFreeItemGiven.Clear();
+                    var go = HostGiveFreeItem(LocalActor, gunKey);
+                    yield return new WaitForSeconds(1.2f);
+                    try { Inventory.instance?.ForceUnequip(); } catch { /* empty */ }
+                    yield return new WaitForSeconds(0.8f);
+                    var gun = go != null ? go.GetComponentInChildren<ItemGun>() : null;
+                    var bat = go != null ? go.GetComponentInChildren<ItemBattery>() : null;
+                    if (gun == null || bat == null) { badStart.Add(gunKey + ": not handed out"); continue; }
+                    go.GetComponentInChildren<Rigidbody>().isKinematic = true;
+                    go.transform.rotation = Quaternion.FromToRotation(gun.gunMuzzle.forward, Vector3.up) * go.transform.rotation;
+                    int s0 = StShots;
+                    for (int n = 0; n < 25 && Compat.Get<int>(bat, "batteryLifeInt") > 0; n++) { gun.ShootRPC(); yield return new WaitForSeconds(0.06f); }
+                    int fired = StShots - s0; float left = Compat.Get<float>(bat, "batteryLife");
+                    string line = $"{ItemLabel(gunKey)}{(second == 1 ? " as 2nd item" : "")} {fired} shots, {left:0} %";
+                    start.Add(line);
+                    if (second == 0 ? fired < 25 || left < 99f : fired > 10 || left > 0f) badStart.Add(line);
+                    Destroy(go);
+                }
+            Check("ammo-start", start.Count > 1 && badStart.Count == 0, $"start weapon infinite, second gun limited: {string.Join(", ", start)}" + (badStart.Count > 0 ? " – problems: " + string.Join("; ", badStart) : ""));
             // next round start: everything is full again
             var g2 = SpawnPrefabAt("gun", all.First(kv => kv.Value.itemType == SemiFunc.itemType.gun).Value.prefab, SeekerPosition() + Vector3.up + Vector3.forward * 1.5f, true);
             yield return new WaitForSeconds(0.5f);

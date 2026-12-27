@@ -1133,6 +1133,7 @@ namespace HideAndSeekMonster
                         break;
                     case MsgOwner:
                         if (!SenderIsMaster(sender)) return;
+                        if (data.Length > 5 && data[5] is bool sw && sw) _startWeaponViews.Add((int)data[2]);
                         OnOwner((int)data[2], (int)data[3], data.Length > 4 && data[4] is bool eqp && eqp);
                         break;
                     case MsgSelfTest:
@@ -1275,6 +1276,7 @@ namespace HideAndSeekMonster
             _hostEndSent = false;
             _freeItemTaken = false; _startWeaponTaken = false; _freePickOpen = false;
             _hostFreeItemGiven.Clear(); _hostStartWeaponGiven.Clear();
+            _startWeaponViews.Clear(); _startWeaponObjects.Clear();
             _lockedItems.Clear();
             ResetPistolShots();
             Later(1f, () => { if (CanPickFreeItem) Banner(L.FreeItemPress, new Color(0.4f, 0.7f, 1f), 4f); });

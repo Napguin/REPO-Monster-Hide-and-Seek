@@ -286,7 +286,7 @@ namespace HideAndSeekMonster
             if (startWeapon) _hostStartWeaponGiven.Add(actor);
             Vector3 f = who.transform.forward; f.y = 0; if (f.sqrMagnitude < 0.01f) f = Vector3.forward;
             var go = SpawnPrefabAt(ItemLabel(key), it.prefab, PlayerPos(who) + f.normalized * 1.2f + Vector3.up * 1f, true); // no message for the host
-            HostRegisterOwner(go, actor, key);
+            HostRegisterOwner(go, actor, key, startWeapon);
             Plugin.Log.LogInfo($"[FreeItem] {NameOf(who)} gets '{key}'");
             return go;
         }
@@ -546,6 +546,16 @@ namespace HideAndSeekMonster
             return pgo.lastPlayerGrabbing;
         }
 
+        /// <summary>Who pulled the trigger of this gun. While two players wrestle for it both hold it – only the one who
+        /// pressed the use key counts (the game sends their id with the item toggle).</summary>
+        internal static PlayerAvatar ShooterOf(Component gun)
+        {
+            var toggle = gun == null ? null : gun.GetComponent<ItemToggle>() ?? gun.GetComponentInParent<ItemToggle>();
+            int id = toggle != null ? Compat.Get<int>(toggle, "playerTogglePhotonID") : 0;
+            var p = id > 0 ? FindByViewId(id) : null;
+            return p != null ? p : HolderOf(gun);
+        }
+
         private bool IsHiderAvatar(PlayerAvatar p) => p != null && p != Seeker && p.photonView != null && _hiderViewIds.Contains(p.photonView.ViewID);
 
         /// <summary>Called for every shot (on every PC). False = this pistol has no shots left.
@@ -554,7 +564,7 @@ namespace HideAndSeekMonster
         {
             if (!PistolRuleActive(gun)) return true;
             var mgr = Instance;
-            if (!mgr.IsHiderAvatar(HolderOf(gun))) return true;
+            if (!mgr.IsHiderAvatar(ShooterOf(gun))) return true;
             int id = gun.GetInstanceID();
             _pistolShots.TryGetValue(id, out int n);
             if (n >= PistolShots) return false;
@@ -571,9 +581,8 @@ namespace HideAndSeekMonster
             if (mgr == null || !mgr.ClassicActive || gun == null) return true;
             var attr = gun.GetComponent<ItemAttributes>() ?? gun.GetComponentInParent<ItemAttributes>();
             if (attr == null || !IsBannedWeapon(attr.item)) return true;
-            // who fires = who holds it (the shot RPC itself is sent by the host, who runs the item physics)
-            PlayerAvatar shooter = HolderOf(gun);
-            if (shooter == null && info.Sender != null) shooter = mgr.AvatarOfActor(info.Sender.ActorNumber);
+            // (the shot RPC itself is always sent by the host, who runs the item physics)
+            PlayerAvatar shooter = ShooterOf(gun);
             if (shooter == null || shooter == mgr.Seeker || !mgr._hiderViewIds.Contains(shooter.photonView.ViewID)) return true;
             if (shooter.photonView.IsMine) mgr.BannerPublic(L.HiderNoFire);
             Plugin.Log.LogInfo($"[Rules] shot blocked: hider {NameOf(shooter)} holds '{attr.item.itemName}'");

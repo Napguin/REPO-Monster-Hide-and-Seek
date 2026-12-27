@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.13 (beta)
+- Classic mode: the hunter's **start weapon has infinite uses** for the round – also if it is a gun. A gun as second
+  item still has limited ammo.
+- Fix: some guns lost energy even though they should have been unlimited.
+- Fix: when a hider and the hunter wrestle for a gun, the one who pulls the trigger counts, not who holds it: hiders
+  can't fire the hunter's gun that way and the hunter isn't blocked.
+- Second two-player self test (`tools/selftest-mp.ps1 -Test host2`): the other player is the monster, then the hunter of
+  a Classic round, with real shots over the network. The tests confirm the lobby password page by themselves.
+
 ## 2.1.12 (beta)
 - **Guns have limited ammo again**, like on the How To Play page: they use up their battery during a round and can't be
   recharged in Classic mode; the next round start fills them up. Melee weapons keep their infinite uses, the hiders'
