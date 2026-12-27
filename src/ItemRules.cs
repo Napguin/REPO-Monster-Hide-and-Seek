@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Collections.Generic;
+using Photon.Pun;
 using UnityEngine;
 
 namespace HideAndSeekMonster
@@ -196,12 +197,12 @@ namespace HideAndSeekMonster
         private bool _startWeaponTaken;
         private bool CanPickFreeItem => _roundFreeItem && RoundActive && Phase == Phase.Hiding && !_freeItemTaken
             && (LocalHider(out _)
-                || (Seeker != null && GameRefs.IsLocal(Seeker) && (!_roundClassic || (ClassicActive && _startWeaponTaken)))); // the monster gets an item too
+                || (Seeker != null && GameRefs.IsLocal(Seeker))); // the hunter gets an item too
 
         /// <summary>Per frame: I opens / closes the picker while hiding.</summary>
         private bool PickerAvailable => CanPickFreeItem || CanPickStartWeapon;
 
-        /// <summary>Classic hunter's second item: anything except cart cannons and scouts.</summary>
+        /// <summary>Classic hunter's item: anything except cart cannons and scouts.</summary>
         private System.Collections.Generic.List<string> _hunterExtraList;
         private System.Collections.Generic.List<string> HunterExtraList()
         {
@@ -215,7 +216,7 @@ namespace HideAndSeekMonster
             return _hunterExtraList;
         }
 
-        /// <summary>Classic hunter's second item: the shared items and the hunter's own ones.</summary>
+        /// <summary>Classic hunter's item: the shared items and the hunter's own ones.</summary>
         internal static bool AllowedHunterExtra(Item it) => Usable(it) && (RoleOf(it) == ItemRole.Both || RoleOf(it) == ItemRole.Hunter);
 
         private System.Collections.Generic.List<string> _monsterItemList;
@@ -288,29 +289,38 @@ namespace HideAndSeekMonster
             if (kb != null && kb[UnityEngine.InputSystem.Key.I].wasPressedThisFrame && !GameRefs.IsTyping) { _freePickOpen = !_freePickOpen; if (_freePickOpen) _freePickSel = -1; }
         }
 
-        private GameObject HostGiveFreeItem(int actor, string key)
+        private GameObject HostGiveFreeItem(int actor, string key, bool late = false)
         {
-            if (!IsHost || !RoundActive || Phase != Phase.Hiding || !_roundFreeItem) return null;
+            if (!IsHost || !RoundActive || (Phase != Phase.Hiding && !late)) return null;
             var who = AvatarOfActor(actor);
             if (who == null || !IsAlive(who)) return null;
             bool hunter = who == Seeker;
             if (!hunter && !_hiderViewIds.Contains(who.photonView.ViewID)) return null;
-            bool startWeapon = hunter && _roundClassic && !_hostStartWeaponGiven.Contains(actor); // classic hunter: weapon first
             bool classicHunter = hunter && _roundClassic;
+            // classic hunter: the item first, then the start weapon
+            bool startWeapon = classicHunter && !_hostStartWeaponGiven.Contains(actor) && (late || !_roundFreeItem || _hostFreeItemGiven.Contains(actor));
+            if (!startWeapon && !_roundFreeItem) return null;
             if (!startWeapon && !_hostFreeItemGiven.Add(actor)) { Plugin.Log.LogInfo($"[FreeItem] {NameOf(who)} already took one"); return null; }
             var sm = StatsManager.instance;
             if (sm == null || sm.itemDictionary == null || !sm.itemDictionary.TryGetValue(key, out var it)
-                || !(startWeapon ? IsStartWeapon(it) : classicHunter ? AllowedHunterExtra(it) : hunter ? AllowedForMonster(it) : AllowedFreeItemForHider(it)))
+                || !(startWeapon ? IsStartWeapon(it) && (!IsProdzap(it) || HasRealGun(actor)) : classicHunter ? AllowedHunterExtra(it) : hunter ? AllowedForMonster(it) : AllowedFreeItemForHider(it)))
             {
                 if (!startWeapon) _hostFreeItemGiven.Remove(actor);
                 Plugin.Log.LogInfo($"[FreeItem] '{key}' not allowed");
                 return null;
             }
             if (startWeapon) _hostStartWeaponGiven.Add(actor);
+            if (IsRealGun(it)) _gunActors.Add(actor);
+            if (startWeapon && OwnedItem(actor, key) is PhotonView have)
+            {
+                Plugin.Log.LogInfo($"[FreeItem] {NameOf(who)} still has '{key}' from an earlier round");
+                return have.gameObject;
+            }
             Vector3 f = who.transform.forward; f.y = 0; if (f.sqrMagnitude < 0.01f) f = Vector3.forward;
             var go = SpawnPrefabAt(ItemLabel(key), it.prefab, PlayerPos(who) + f.normalized * 1.2f + Vector3.up * 1f, true); // no message for the host
             if (it.itemType == SemiFunc.itemType.item_upgrade) StartCoroutine(HostApplyUpgrade(go, who)); // rules: upgrades work right away
-            else HostRegisterOwner(go, actor, key, startWeapon);
+            else HostRegisterOwner(go, actor, key);
+            StartCoroutine(HostKeepInHand(go, who)); // nothing drops on the ground
             Plugin.Log.LogInfo($"[FreeItem] {NameOf(who)} gets '{key}'");
             return go;
         }
@@ -473,7 +483,7 @@ namespace HideAndSeekMonster
             bool weapon = CanPickStartWeapon;
             bool hunterExtra = !weapon && _roundClassic && Seeker != null && GameRefs.IsLocal(Seeker); // the monster picks from the normal list
             bool monsterPick = !weapon && !_roundClassic && Seeker != null && GameRefs.IsLocal(Seeker);
-            var list = weapon ? OrHost(StartWeaponList(), _hostWeapons, "start weapon")
+            var list = weapon ? OrHost(StartWeaponList(), _hostWeapons, "start weapon").Where(k => !IsProdzapKey(k) || HasRealGun(ActorOf(GameRefs.LocalAvatar))).ToList()
                      : hunterExtra ? OrHost(HunterExtraList(), _hostHunter, "hunter")
                      : monsterPick ? OrHost(MonsterItemList(), _hostMonster, "monster")
                      : OrHost(FreeItemList(), _hostHider, "hider");
@@ -538,10 +548,17 @@ namespace HideAndSeekMonster
             string take = list.Count > 0 ? $"{L.FreeItemTake}: {ItemLabel(list[Mathf.Clamp(_freePickSel, 0, list.Count - 1)])}" : L.FreeItemTake;
             if (GUI.Button(new Rect(r.x + 16 * u, by, bw, 40 * u), take, _chBtnMain) && list.Count > 0)
             {
-                Send(MsgFreeItem, list[Mathf.Clamp(_freePickSel, 0, list.Count - 1)]);
-                if (weapon) { _startWeaponTaken = true; Banner(L.HunterExtraPress, new Color(1f, 0.5f, 0.4f), 3f); }
-                else _freeItemTaken = true;
-                _freePickOpen = false;
+                string taken = list[Mathf.Clamp(_freePickSel, 0, list.Count - 1)];
+                Send(MsgFreeItem, taken);
+                if (weapon) _startWeaponTaken = true;
+                else
+                {
+                    _freeItemTaken = true;
+                    if (StatsManager.instance.itemDictionary.TryGetValue(taken, out var takenItem) && IsRealGun(takenItem)) _gunActors.Add(ActorOf(GameRefs.LocalAvatar));
+                }
+                _freePickOpen = CanPickStartWeapon; // classic hunter: straight on to the start weapon
+                _freePickSel = -1;
+                _freePickScroll = Vector2.zero;
             }
             GUI.enabled = true;
             if (GUI.Button(new Rect(r.x + 32 * u + bw, by, bw, 40 * u), L.Close + "  (I)", _chBtn)) _freePickOpen = false;

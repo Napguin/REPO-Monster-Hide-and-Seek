@@ -15,7 +15,7 @@ namespace HideAndSeekMonster
     {
         private const int MsgMinionState = 12, MsgMinionDie = 13;
         private const int MinionCount = 5;
-        private const float MinionLife = 30f;
+        private const float MinionLife = Abilities.SwarmLife;
         private const int GnomeDamage = 10, BangerDamage = 35;
         private const float BangerRadius = 3f;
 
@@ -65,6 +65,7 @@ namespace HideAndSeekMonster
         {
             // "Disable normal enemies" would despawn the new ones before we know they are ours
             _despawnPauseUntil = Time.time + 4f;
+            float end = Time.time + MinionLife;
             var dir = EnemyDirector.instance;
             var before = new HashSet<EnemyParent>(Object.FindObjectsOfType<EnemyParent>());
             if (dir != null && dir.enemiesSpawned != null) before.UnionWith(dir.enemiesSpawned.Where(x => x != null));
@@ -127,7 +128,7 @@ namespace HideAndSeekMonster
             _despawnPauseUntil = 0f;
             Plugin.Log.LogInfo($"[Swarm] {kept.Count} real '{entry.Name}' spawned");
             LogSwarm(kept, center);
-            StartCoroutine(HostSwarmLifetime(kept));
+            StartCoroutine(HostSwarmLifetime(kept, end));
         }
 
         private void LogSwarm(List<EnemyParent> list, Vector3 center)
@@ -146,9 +147,8 @@ namespace HideAndSeekMonster
         private static bool IsGroupDirector(MonoBehaviour m) =>
             m != null && (m.GetType().Name == "EnemyGnomeDirector" || m.GetType().Name == "EnemyBangDirector");
 
-        private IEnumerator HostSwarmLifetime(List<EnemyParent> list)
+        private IEnumerator HostSwarmLifetime(List<EnemyParent> list, float end)
         {
-            float end = Time.time + MinionLife;
             while (Time.time < end && RoundActive) yield return new WaitForSeconds(0.5f);
             foreach (var p in list) KillSummoned(p);
         }
@@ -263,6 +263,7 @@ namespace HideAndSeekMonster
             Vector3 c = Seeker != null ? PlayerPos(Seeker) : origin;
             Vector3 fwd = MonsterForward();
             var real = RealSwarmEntry();
+            SwarmSoundUntil = Time.time + 8f;
             if (real != null)
             {
                 if (_monster != null) _monster.PlayRoar();

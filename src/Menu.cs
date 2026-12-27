@@ -117,19 +117,30 @@ namespace HideAndSeekMonster
 
             var area = new Rect(r.x + p, r.y + 48 * u, r.width - 2 * p, r.height - 56 * u);
             float cardH = 50 * u, gap = 8 * u;
-            var content = new Rect(0, 0, area.width - 18 * u, (alive.Count + 1) * (cardH + gap));
+            var content = new Rect(0, 0, area.width - 18 * u, (alive.Count + 2) * (cardH + gap));
             _menuScrollSeeker = UiUtil.VScroll(area, _menuScrollSeeker, content);
             try
             {
                 float y = 0;
-                if (GUI.Button(new Rect(0, y, content.width, cardH), $"<b>{L.Random}</b>", _selectedViewId < 0 ? _cardSelStyle : _cardStyle)) _selectedViewId = -1;
+                if (GUI.Button(new Rect(0, y, content.width, cardH), $"<b>{L.Random}</b>", _selectedViewId < 0 && !Plugin.TurnOrder.Value ? _cardSelStyle : _cardStyle)) { _selectedViewId = -1; Plugin.TurnOrder.Value = false; }
+                y += cardH + gap;
+                var turn = NextSeekerInLine(alive);
+                if (GUI.Button(new Rect(0, y, content.width, cardH), $"<b>{L.TurnOrder}</b>\n<size={Mathf.RoundToInt(13 * u)}><color=#a89a9c>{L.TurnNext(NameOf(turn))}</color></size>", _selectedViewId < 0 && Plugin.TurnOrder.Value ? _cardSelStyle : _cardStyle))
+                {
+                    Plugin.TurnOrder.Value = true;
+                    _selectedViewId = -1;
+                    _nextSeekerKey = null;
+                }
                 y += cardH + gap;
                 foreach (var pl in alive)
                 {
                     int vid = pl.photonView.ViewID;
                     string me = GameRefs.IsLocal(pl) ? $"  <color=#a89a9c>({L.You})</color>" : "";
                     if (GUI.Button(new Rect(0, y, content.width, cardH), $"<b>{NameOf(pl)}</b>{me}", _selectedViewId == vid ? _cardSelStyle : _cardStyle))
+                    {
                         _selectedViewId = vid;
+                        Plugin.TurnOrder.Value = false;
+                    }
                     y += cardH + gap;
                 }
             }
@@ -207,6 +218,7 @@ namespace HideAndSeekMonster
                 Plugin.AttackRange.Value = MenuSlider(L.AttackRange, Plugin.AttackRange.Value, 1f, 5f, "m", 1, u);
                 Plugin.SeekerSpeed.Value = MenuSlider(L.SeekerSpeed, Plugin.SeekerSpeed.Value, 0.5f, 2.5f, "x", 2, u);
                 Plugin.MonsterScale.Value = MenuSlider(L.MonsterSize, Plugin.MonsterScale.Value, 0.5f, 2f, "x", 2, u);
+                Plugin.MonsterVolume.Value = MenuSlider(L.MonsterVolume, Plugin.MonsterVolume.Value, 0f, 1f, "x", 2, u);
                 GUILayout.Space(6 * u);
                 Plugin.SeekerInvincible.Value = MenuToggle(L.Invincible, Plugin.SeekerInvincible.Value, u);
                 Plugin.DisableEnemies.Value = MenuToggle(L.DisableEnemies, Plugin.DisableEnemies.Value, u);

@@ -9,11 +9,18 @@ namespace HideAndSeekMonster
         public static string OnlyInLevel => De ? "Runden können nur in einem Level gestartet werden." : "Rounds can only be started inside a level.";
         public static string ChooseSeeker => De ? "Wer ist der Seeker (Monster)?" : "Who is the seeker (monster)?";
         public static string Random => De ? "Zufällig" : "Random";
+        public static string TurnOrder => De ? "Reihum" : "Take turns";
+        public static string TurnNext(string n) => De ? $"als Nächstes: {n}" : $"next: {n}";
+        public static string VoteTurn(string n) => De ? $"Reihum – das nächste Monster ist {n}" : $"Taking turns – next monster: {n}";
+        public static string MonsterVolume => De ? "Monster-Lautstärke (nur bei dir)" : "Monster volume (only for you)";
+        public static string InTruck(string seeker, string monster) => De ? $"{seeker} ist {monster} – gleich geht die Truck-Tür auf" : $"{seeker} is the {monster} – the truck door opens soon";
         public static string Hunter => De ? "JÄGER" : "HUNTER";
         public static string HunterNoGrab => De ? "Defibro und Walkies sind nur für Hider!" : "Defibro and walkies are for hiders only!";
         public static string LevelLoading => De ? "Das Level lädt noch – gleich nochmal versuchen" : "The level is still loading – try again in a moment";
         public static string PickStart => De ? "Sucht euch euer Item aus! [I]" : "Pick your item! [I]";
-        public static string PickOver => De ? "Item-Zeit vorbei – jetzt verstecken!" : "Item time over – go hide!";
+        public static string PickOver => De ? "Die Tür ist offen – versteckt euch!" : "The door is open – go hide!";
+        public static string PickOverHunter => De ? "Die Tür ist offen – die anderen verstecken sich jetzt!" : "The door is open – the others are hiding now!";
+        public static string WaitForPick => De ? "Alle suchen sich noch ihr Item aus" : "Everyone is still picking an item";
         public static string PickCountdown(int s) => De ? $"Item aussuchen: {s} s" : $"Pick your item: {s}s";
         public static string PickSkip(string key, bool mine, int n, int total) =>
             (De ? (mine ? $"[{key}] fertig zurücknehmen" : $"[{key}] fertig / überspringen") : (mine ? $"[{key}] take back done" : $"[{key}] done / skip"))
@@ -79,7 +86,7 @@ namespace HideAndSeekMonster
             {
                 case AbilityType.Laser: return "Laser";
                 case AbilityType.Shot: return De ? "Schuss" : "Shot";
-                case AbilityType.Sprint: return "Rapid Charge";
+                case AbilityType.Sprint: return "Sprint";
                 case AbilityType.FlyingCharge: return "Flying Charge";
                 case AbilityType.Bomb: return De ? "Kopfbombe" : "Head bomb";
                 case AbilityType.Puke: return De ? "Kotzen" : "Puke";
@@ -114,10 +121,10 @@ namespace HideAndSeekMonster
             {
                 case AbilityType.Laser: return De ? "Feuert 3 s einen Laser: 50 Schaden pro Treffer (alle 0,5 s) im Strahl. Wände blocken ihn." : "Fires a laser for 3 s: 50 damage per hit (every 0.5 s) in the beam. Walls block it.";
                 case AbilityType.Shot: return De ? $"Ein Schuss auf große Entfernung: {HideAndSeekMonster.Abilities.ShotDamage} Schaden beim ersten Hider in der Schusslinie." : $"One long-range shot: {HideAndSeekMonster.Abilities.ShotDamage} damage to the first hider in the line of fire.";
-                case AbilityType.Sprint: return De ? $"5 s 1,5-mal so schnell, {HideAndSeekMonster.Abilities.RapidChargeDamage} Schaden alle 0,5 s an Hidern in der Nähe. Kein normaler Angriff währenddessen." : $"1.5x speed for 5 s, {HideAndSeekMonster.Abilities.RapidChargeDamage} damage every 0.5 s to hiders close to you. No main attack meanwhile.";
+                case AbilityType.Sprint: return De ? $"5 s 1,5-mal so schnell, {HideAndSeekMonster.Abilities.SprintDamage} Schaden alle 0,5 s an Hidern in der Nähe. Kein normaler Angriff währenddessen." : $"1.5x speed for 5 s, {HideAndSeekMonster.Abilities.SprintDamage} damage every 0.5 s to hiders close to you. No main attack meanwhile.";
                 case AbilityType.FlyingCharge: return De ? $"6 s fliegen (Springen = hoch, Ducken = runter), {HideAndSeekMonster.Abilities.FlyingChargeDamage} Schaden alle 0,5 s an Hidern in der Nähe. Kein normaler Angriff währenddessen." : $"Fly for 6 s (jump = up, crouch = down), {HideAndSeekMonster.Abilities.FlyingChargeDamage} damage every 0.5 s to hiders close to you. No main attack meanwhile.";
                 case AbilityType.Leap: return De ? $"Weiter Sprung nach vorn: {HideAndSeekMonster.Abilities.LeapDamage} Schaden an jedem, den du dabei triffst." : $"Big jump forward: {HideAndSeekMonster.Abilities.LeapDamage} damage to anyone you hit.";
-                case AbilityType.Reveal: return De ? "Radar-Ping: zeigt 2 s lang Position und Entfernung aller Hider in 30 m durch Wände. 2 min Cooldown. Die Hider werden gewarnt." : "Radar ping: shows position and distance of all hiders within 30 m through walls for 2 s. 2 min cooldown. Hiders get warned.";
+                case AbilityType.Reveal: return De ? "Radar-Ping: zeigt 2 s lang Position und Entfernung aller Hider in 30 m durch Wände. 2 min Cooldown." : "Radar ping: shows position and distance of all hiders within 30 m through walls for 2 s. 2 min cooldown.";
                 case AbilityType.Throw: return De ? $"Wirft ein Geschoss im Bogen: {HideAndSeekMonster.Abilities.ThrowDamage} Schaden beim Treffer." : $"Throws a projectile in an arc: {HideAndSeekMonster.Abilities.ThrowDamage} damage on hit.";
                 case AbilityType.Shockwave: return De ? "Schrei: Hider in 10 m werden weggestoßen und 2,5 s stark verlangsamt." : "Scream: hiders within 10 m are pushed away and heavily slowed for 2.5 s.";
                 case AbilityType.Bomb: return De ? "Wirft den eigenen Kopf, der von Wänden abprallt und nach 4 s explodiert (50 Schaden, 4 m). Danach 5 s Uranwolke mit 10 Schaden alle 0,5 s." : "Throws its own head – it bounces off walls and explodes after 4 s (50 damage, 4 m), leaving a uranium cloud (10 damage every 0.5 s for 5 s).";
@@ -135,37 +142,10 @@ namespace HideAndSeekMonster
                 case AbilityType.BalloonMines: return De ? "Setzt einen schwebenden Ballon als Mine (5 Stück). Kommt ein Hider nah ran, explodiert er: 40 Schaden. Ein geplatzter Ballon kann nach 40 s neu gesetzt werden – solange versetzt du die hängenden (ältester zuerst, 3 s)." : "Places a hovering balloon mine (5 of them). When a hider gets close it explodes: 40 damage. A popped balloon can be placed again after 40 s – meanwhile you move the hanging ones (oldest first, 3 s).";
                 case AbilityType.Lasso: return De ? "Wirft ein Lasso in Blickrichtung (18 m). Trifft es einen Hider, wird er 5 s lang gleichmäßig zu dir gezogen – er kann nur noch seitlich ausweichen. Du bist dabei sehr langsam." : "Throws a lasso where you look (18 m). A hit hider is reeled in towards you at a steady speed for 5 s – they can only dodge sideways. You are very slow meanwhile.";
                 case AbilityType.Lunge: return De ? "Wie Charge, aber in Blickrichtung – auch nach oben/unten und in der Luft. 50 Schaden bei Kontakt." : "Like Charge, but in the camera direction – also up/down and in the air. 50 damage on contact.";
-                case AbilityType.Swarm: return De ? "Ruft 5 echte Gnome/Banger des Spiels, die 30 s lang selbst nach Hidern suchen – sie müssen sie erst sehen. Dich greifen sie nicht an." : "Summons 5 real Gnomes/Bangers of the game that hunt hiders on their own for 30 s – they have to spot them first. They ignore you.";
+                case AbilityType.Swarm: return De ? "Ruft 5 echte Gnome/Banger des Spiels, die 15 s lang selbst nach Hidern suchen – sie müssen sie erst sehen. Dich greifen sie nicht an. Danach 60 s Cooldown." : "Summons 5 real Gnomes/Bangers of the game that hunt hiders on their own for 15 s – they have to spot them first. They ignore you. 60 s cooldown afterwards.";
                 case AbilityType.NoxiousGas: return De ? "Stößt 5 große Gaswolken aus, die 10 s liegen bleiben. Hider im Gas werden betäubt: sehr langsam, träge Kamera – jeweils 5 s lang, wer dann noch im Gas steht, bekommt weitere 5 s." : "Spews 5 large gas clouds that linger for 10 s. Hiders in the gas are tranquilized: very slow, sluggish camera – for 5 s; still in the gas after that means another 5 s.";
                 case AbilityType.FlyingGrab: return De ? "Unsichtbare Blase (4 m) um dich: Hider darin fallen um und sind 8 s lang betäubt – greif sie dir (Linksklick halten)! Kein normaler Angriff währenddessen." : "Invisible bubble (4 m) around you: hiders inside tumble and are stunned for 8 s – grab them (hold left click)! No main attack meanwhile.";
                 case AbilityType.ZeroGGrab: return De ? "Betäubungsblase (6 m) mit Schwerelosigkeit: Hider darin fallen um, schweben und sind 8 s lang betäubt – greif sie dir! Kein normaler Angriff währenddessen." : "Stun bubble (6 m) with zero gravity: hiders inside tumble, float and are stunned for 8 s – grab them! No main attack meanwhile.";
-                default: return "";
-            }
-        }
-
-        public static string AbilityUsedByMonster(AbilityType a)
-        {
-            switch (a)
-            {
-                case AbilityType.Sprint: return De ? "RAPID CHARGE! Das Monster stürmt los!" : "RAPID CHARGE! The monster is charging!";
-                case AbilityType.FlyingCharge: return De ? "FLYING CHARGE! Das Monster fliegt!" : "FLYING CHARGE! The monster is flying!";
-                case AbilityType.Shockwave: return De ? "SCHREI!" : "SCREAM!";
-                case AbilityType.Bomb: return De ? "BOMBE! Weg vom Kopf!" : "BOMB! Get away from the head!";
-                case AbilityType.Puke: return De ? "Das Monster kotzt!" : "The monster is puking!";
-                case AbilityType.Levitate: return De ? "LEVITATION! Das Monster hebt alle hoch!" : "LEVITATE! The monster lifts everyone up!";
-                case AbilityType.Slam: return De ? "BODENSCHLAG!" : "GROUND SLAM!";
-                case AbilityType.Pull: return De ? "HERZGAS! Du wirst angezogen!" : "HEART GAS! You're being pulled in!";
-                case AbilityType.Charge: return De ? "CHARGE! Aus dem Weg!" : "CHARGE! Get out of the way!";
-                case AbilityType.Lunge: return De ? "LUNGE! Aus dem Weg!" : "LUNGE! Get out of the way!";
-                case AbilityType.Swarm: return De ? "SCHWARM! Da kommen noch mehr!" : "SWARM! Here come more of them!";
-                case AbilityType.NoxiousGas: return De ? "NOXIOUS GAS! Raus aus den Wolken!" : "NOXIOUS GAS! Stay out of the clouds!";
-                case AbilityType.FlyingGrab: return De ? "FLYING GRAB! Weg vom Monster!" : "FLYING GRAB! Get away from the monster!";
-                case AbilityType.ZeroGGrab: return De ? "ZERO-G GRAB! Weg vom Monster!" : "ZERO-G GRAB! Get away from the monster!";
-                case AbilityType.Leap: return De ? "Das Monster springt!" : "The monster leaps!";
-                case AbilityType.TumbleBash: return De ? "TUMBLE-BASH! Aus dem Weg!" : "TUMBLE-BASH! Get out of the way!";
-                case AbilityType.Lasso: return De ? "LASSO! Pass auf!" : "LASSO! Watch out!";
-                case AbilityType.Tornado: return De ? "TORNADO! Pass auf fliegende Teile auf!" : "TORNADO! Watch out for flying items!";
-                case AbilityType.Impulse: return De ? "IMPULSE! Du wirst eingesaugt!" : "IMPULSE! You're being sucked in!";
                 default: return "";
             }
         }
@@ -218,9 +198,6 @@ namespace HideAndSeekMonster
         public static string Roar => "Scan";
         public static string ScanFound(int n) => De ? $"SCAN: {n} Spieler in der Nähe" : $"SCAN: {n} player(s) nearby";
         public static string ScanNothing => De ? "SCAN: niemand in der Nähe" : "SCAN: nobody nearby";
-        public static string Scanned => De ? "GESCANNT! Das Monster weiß, dass jemand in der Nähe ist." : "SCANNED! The monster knows someone is nearby.";
-        public static string RadarDetected => De ? "RADAR-PING – DU WURDEST ENTDECKT!" : "RADAR PING – YOU WERE DETECTED!";
-        public static string RadarSafe => De ? "Radar-Ping – du wurdest nicht entdeckt." : "Radar ping – you were not detected.";
         public static string RadarFound(int n) => De ? $"RADAR: {n} Hider entdeckt" : $"RADAR: {n} hider(s) detected";
         public static string Damage(string name, int dmg, int hp) => hp > 0 ? (De ? $"{name}  -{dmg}  ({hp} HP übrig)" : $"{name}  -{dmg}  ({hp} HP left)") : (De ? $"{name}  -{dmg}  TOT" : $"{name}  -{dmg}  DEAD");
         public static string NoAttackWhileCharging => De ? "Kein Angriff während des Specials!" : "No attack during the special!";
@@ -280,13 +257,12 @@ namespace HideAndSeekMonster
             ? "Gespawnte Gegner bleiben auch bei „Normale Gegner aus“. Puppen zählen in einer Runde als Hider (nur auf dem Host sichtbar)."
             : "Spawned enemies stay even with \"disable normal enemies\". Dummies count as hiders during a round (only visible on the host).";
         public static string BanWeaponsToggle => De ? "Waffen verboten (Schuss + Nahkampf)" : "Ban weapons (guns + melee)";
-        public static string FreeItemToggle => De ? "Gratis-Item für Hider (Taste I)" : "Free item for hiders (I key)";
+        public static string FreeItemToggle => De ? "Gratis-Item für alle (Taste I)" : "Free item for everyone (I key)";
         public static string TheHunter => De ? "der Jäger" : "the hunter";
         public static string StartWeaponPress => De ? "Drück I und wähl deine Startwaffe!" : "Press I and pick your start weapon!";
         public static string StartWeaponTitle => De ? "Deine Startwaffe" : "Your start weapon";
-        public static string StartWeaponHint => De ? "Nahkampf- oder Schusswaffe deiner Wahl (in dieser Runde unendlich benutzbar). Danach nochmal I für ein zweites Item." : "Melee weapon or gun of your choice (infinite uses this round). Then press I again for a second item.";
+        public static string StartWeaponHint => De ? "Bratpfanne oder Schwert (geht nie kaputt). Hast du eine Gun genommen, gibt es auch den Prodzap." : "Frying pan or sword (never wears out). If you took a gun you may also pick the Prodzap.";
         public static string HiderNoFire => De ? "Hider dürfen nur Tranq- und Pulse-Pistole abfeuern!" : "Hiders may only fire the tranq and pulse pistol!";
-        public static string HunterExtraPress => De ? "Drück nochmal I für ein zweites Item!" : "Press I again for a second item!";
         public static string HunterMeleeNo => De ? "Hider dürfen keine Nahkampfwaffen greifen!" : "Hiders can't grab melee weapons!";
         public static string HunterItemNoInventory => De ? "Waffen des Jägers dürfen nicht ins Inventar!" : "The hunter's weapons can't go into your inventory!";
         public static string ClassicToggle => De ? "Klassik-Modus (Jäger mit Waffe statt Monster)" : "Classic mode (hunter with a weapon, no monster)";

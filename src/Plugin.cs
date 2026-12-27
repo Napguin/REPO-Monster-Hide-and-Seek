@@ -18,7 +18,7 @@ namespace HideAndSeekMonster
     {
         public const string Guid = "HideAndSeekMonster";
         public const string Name = "Hide And Seek Monster";
-        public const string Version = "2.1.14";
+        public const string Version = "2.1.15";
 
         internal static ManualLogSource Log;
 
@@ -27,6 +27,8 @@ namespace HideAndSeekMonster
         internal static ConfigEntry<Key> DebugMenuKey;
         internal static ConfigEntry<int> ConfigVersion;
         internal static ConfigEntry<bool> BanWeapons;
+        internal static ConfigEntry<bool> TurnOrder;
+        internal static ConfigEntry<float> MonsterVolume;
         internal static ConfigEntry<bool> FreeItem;
         internal static ConfigEntry<GameMode> Mode;
         internal static ConfigEntry<UiLanguage> Language;
@@ -82,7 +84,7 @@ namespace HideAndSeekMonster
                 new ConfigDescription("Seconds the seeker has to catch everyone after the hiding phase.",
                     new AcceptableValueRange<float>(30f, 1800f)));
             DisableEnemies = Config.Bind("Round", "DisableEnemies", true,
-                "Despawn the normal enemies while a round is running (host setting).");
+                "No normal enemies in a level – takes effect immediately, also before and between rounds (host setting). Off: they only stay away until the hunt starts.");
 
             SeekerSpeed = Config.Bind("Seeker", "SpeedMultiplier", 1.35f,
                 new ConfigDescription("Movement speed multiplier of the monster.",
@@ -98,7 +100,7 @@ namespace HideAndSeekMonster
                 ConfigVersion.Value = 2;
             }
             Mode = Config.Bind("Round", "Mode", GameMode.Monster,
-                "Monster: the hunter becomes a monster with a special (guns / melee banned). Classic: the hunter stays a player and starts with a melee weapon of choice (infinite uses, guns can't be recharged).");
+                "Monster: the hunter becomes a monster with a special (guns / melee banned). Classic: the hunter stays a player and starts with a frying pan or sword (infinite uses), picked after the free item.");
             FreeItem = Config.Bind("Round", "FreeItem", true,
                 "Everyone may take 1 free item at round start (I key). Only items that are allowed for their role.");
             BanWeapons = Config.Bind("Round", "BanWeapons", true,
@@ -140,11 +142,20 @@ namespace HideAndSeekMonster
 
             AfterRound = Config.Bind("Round", "AfterRound", true,
                 "After a round: show surviving hiders, revive + heal everyone, teleport all into the truck, then vote for the next seeker and the map (host setting).");
-            InspectSeconds = Config.Bind("Round", "InspectSeconds", 60f,
+            InspectSeconds = Config.Bind("Round", "InspectSeconds", 180f,
                 new ConfigDescription("After a round: seconds to look at the hiding spots before everyone goes back to the truck (host). A majority vote skips it. 0 = no inspection.",
                     new AcceptableValueRange<float>(0f, 600f)));
+            if (ConfigVersion.Value < 3)
+            {
+                if (Mathf.Approximately(InspectSeconds.Value, 60f)) InspectSeconds.Value = 180f; // old default
+                ConfigVersion.Value = 3;
+            }
+            TurnOrder = Config.Bind("Round", "TurnOrder", false,
+                "Who is the monster: true = players take turns, every round the next one in line (host setting, also in the menu under 'Seeker').");
+            MonsterVolume = Config.Bind("Seeker", "MonsterVolume", 0.5f,
+                new ConfigDescription("Volume of the monster's sounds on this PC (1 = as loud as in versions before 2.1.15).", new AcceptableValueRange<float>(0f, 1f)));
             PickSeconds = Config.Bind("Round", "PickSeconds", 60f,
-                new ConfigDescription("Round start: seconds to pick the free item / start weapon before the hiding time starts (everyone stands still). Ends early when everyone is done or voted skip. 0 = pick during the hiding time.",
+                new ConfigDescription("Round start: seconds to pick the free item / start weapon before the hiding time starts (everyone stays in the closed truck). Ends early when everyone is done or voted skip. 0 = pick during the hiding time.",
                     new AcceptableValueRange<float>(0f, 300f)));
             AutoNextRound = Config.Bind("Round", "AutoNextRound", true,
                 "Start the next round by itself after the vote in the truck (host).");

@@ -32,6 +32,7 @@ namespace HideAndSeekMonster
             _inspectEndAt = secondsLeft > 0f ? Time.time + secondsLeft : 0f;
             _inspectSkip = skip;
             _inspectTotal = total;
+            _afterMatch = true;
             if (secondsLeft <= 0f) { _mySkip = false; _revealIds = new int[0]; return; }
             if (!starting) return;
             _mySkip = false;
@@ -44,17 +45,6 @@ namespace HideAndSeekMonster
             Later(3.5f, HealLocalFull);
             Later(6f, HealLocalFull);
             Banner(L.InspectStart, new Color(0.5f, 0.85f, 1f), 4f);
-        }
-
-        private float _afterEnemyTick;
-        /// <summary>Host: no game enemies while everyone looks at the hiding spots, votes or waits for the next round.</summary>
-        private void AfterRoundEnemiesTick()
-        {
-            if (!IsHost || RoundActive || !Plugin.DisableEnemies.Value || !InLevel()) return;
-            bool between = Inspecting || _voteOpen || _afterRound != null || _nextRoundAt > 0f || _afterMonster != null;
-            if (!between || Time.time < _despawnPauseUntil || Time.time < _afterEnemyTick) return;
-            _afterEnemyTick = Time.time + 1f;
-            DespawnEnemies();
         }
 
         private void HealLocalFull()
@@ -110,6 +100,7 @@ namespace HideAndSeekMonster
             if (_afterRound != null) { StopCoroutine(_afterRound); _afterRound = null; }
             bool any = _voteOpen || _inspectEndAt > 0f || _nextRoundAt > 0f || _afterMonster != null || _revealIds.Length > 0;
             _voteOpen = false;
+            _afterMatch = false;
             _inspectEndAt = 0f;
             _nextRoundAt = 0f;
             _revealIds = new int[0];

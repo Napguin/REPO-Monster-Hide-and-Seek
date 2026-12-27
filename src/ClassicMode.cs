@@ -8,8 +8,8 @@ namespace HideAndSeekMonster
     internal enum GameMode { Monster = 0, Classic = 1 }
 
     /// <summary>
-    /// Classic mode (How To Play): the hunter stays a normal player and starts with a melee weapon of choice (picked
-    /// while the others hide, I key). Melee weapons have infinite uses, guns can't be recharged.
+    /// Classic mode (How To Play): the hunter stays a normal player. In the item time they take an item and then a
+    /// free start weapon: frying pan or sword, with a gun also the Prodzap. Melee weapons have infinite uses, guns can't be recharged.
     /// Item ownership (both modes): the host remembers who got which item. Hiders can't grab the hunter's melee
     /// weapons, can't fire the hunter's guns and can't put the hunter's weapons into their inventory. At the start of
     /// the next round every remembered item is brought back to its owner.
@@ -52,8 +52,8 @@ namespace HideAndSeekMonster
         }
 
         /// <summary>
-        /// Rules: melee weapons have infinite uses during a round, and so has the classic hunter's start weapon (melee or
-        /// gun). Every other gun has limited ammo – it uses up its battery like in the game
+        /// Rules: melee weapons (so also the classic hunter's start weapon) have infinite uses during a round. Every gun has
+        /// limited ammo – it uses up its battery like in the game
         /// and is full again at the next round start. Staffs,
         /// drones … are normal items.
         /// </summary>
@@ -63,48 +63,80 @@ namespace HideAndSeekMonster
             if (mgr == null || !mgr.RoundActive || c == null) return false;
             var it = ItemOf(c);
             if (it == null) return false;
-            return it.itemType == SemiFunc.itemType.melee || IsHandedStartWeapon(c);
-        }
-
-        // the classic hunter's start weapon of this round (every PC; singleplayer items have no network id)
-        private static readonly HashSet<int> _startWeaponViews = new HashSet<int>();
-        private static readonly HashSet<GameObject> _startWeaponObjects = new HashSet<GameObject>();
-
-        private static bool IsHandedStartWeapon(Component c)
-        {
-            if (Instance == null || !Instance.ClassicActive) return false;
-            var pv = c.GetComponent<PhotonView>() ?? c.GetComponentInParent<PhotonView>();
-            if (pv == null) return false;
-            return pv.ViewID != 0 ? _startWeaponViews.Contains(pv.ViewID) : _startWeaponObjects.Contains(pv.gameObject);
+            return it.itemType == SemiFunc.itemType.melee;
         }
 
         private int SeekerActor => Seeker != null ? ActorOf(Seeker) : -999;
 
         /// <summary>The local player is the hunter of a classic round and hasn't taken the start weapon yet.</summary>
-        private bool CanPickStartWeapon => ClassicActive && Phase == Phase.Hiding && !_startWeaponTaken && Seeker != null && GameRefs.IsLocal(Seeker);
+        private bool CanPickStartWeapon => ClassicActive && Phase == Phase.Hiding && !_startWeaponTaken && (!_roundFreeItem || _freeItemTaken) && Seeker != null && GameRefs.IsLocal(Seeker);
 
         internal static bool IsStartWeapon(Item it) =>
-            it != null && !it.disabled && it.prefab != null && it.prefab.IsValid()
-            && (it.itemType == SemiFunc.itemType.melee || it.itemType == SemiFunc.itemType.gun) && !IsCartCannon(it); // melee or a gun of choice
+            Usable(it) && it.itemType == SemiFunc.itemType.melee && (it.name.EndsWith("Frying Pan") || it.name.EndsWith("Sword") || IsProdzap(it));
+
+        internal static bool IsProdzap(Item it) => it != null && it.name.EndsWith("Stun Baton");
+        private bool IsProdzapKey(string key) => key.EndsWith("Stun Baton");
+
+        /// <summary>A gun that unlocks the Prodzap: any except tranq gun, pulse pistol and Boltzap.</summary>
+        internal static bool IsRealGun(Item it) =>
+            it != null && it.itemType == SemiFunc.itemType.gun && !IsCartCannon(it) && IsBannedWeapon(it) && !it.name.EndsWith("Gun Stun");
+
+        // every PC: who took such a gun this round (own pick / on the host everyone's)
+        private readonly HashSet<int> _gunActors = new HashSet<int>();
+
+        /// <summary>This player took a real gun this round or still owns one from an earlier round.</summary>
+        private bool HasRealGun(int actor) =>
+            _gunActors.Contains(actor) || _itemOwner.Any(kv => kv.Value == actor && PhotonView.Find(kv.Key) is PhotonView pv && IsRealGun(ItemOf(pv)));
+
+        /// <summary>Host: this player's own copy of an item, if it exists on this map.</summary>
+        private PhotonView OwnedItem(int actor, string key)
+        {
+            foreach (var kv in _itemOwner)
+                if (kv.Value == actor && _hostItemKey.TryGetValue(kv.Key, out string k) && k == key && PhotonView.Find(kv.Key) is PhotonView pv) return pv;
+            return null;
+        }
+
+        /// <summary>Host, start of the hunt: a classic hunter who never picked a start weapon gets the frying pan.</summary>
+        private void HostEnsureStartWeapon()
+        {
+            if (!ClassicActive || Seeker == null || _hostStartWeaponGiven.Contains(SeekerActor)) return;
+            string pan = StartWeaponList().FirstOrDefault(k => k.EndsWith("Frying Pan"));
+            if (pan != null) HostGiveFreeItem(SeekerActor, pan, true);
+        }
+
+        /// <summary>Host: a handed-out item floats in front of its player until it is in the inventory (upgrade: used up).</summary>
+        private System.Collections.IEnumerator HostKeepInHand(GameObject go, PlayerAvatar who)
+        {
+            var eq = go != null ? go.GetComponent<ItemEquippable>() : null;
+            var pgo = go != null ? go.GetComponent<PhysGrabObject>() : null;
+            var rb = go != null ? go.GetComponent<Rigidbody>() : null;
+            if (rb == null || pgo == null || (eq == null && go.GetComponent<ItemUpgrade>() == null)) yield break; // cart: too big, stands in front
+            for (float end = Time.time + 2.5f; Time.time < end && go != null && who != null && IsAlive(who);)
+            {
+                if ((eq != null && eq.IsEquipped()) || pgo.playerGrabbing.Count > 0) yield break;
+                Vector3 f = who.transform.forward; f.y = 0; f = f.sqrMagnitude > 0.01f ? f.normalized : Vector3.forward;
+                if (!rb.isKinematic) { rb.position = PlayerPos(who) + f * 0.9f + Vector3.up * 1.1f; rb.velocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
+                yield return new WaitForFixedUpdate();
+            }
+        }
 
         // ---- ownership ----
         // host: item view id -> which item it was (to give it back if it's gone)
         private readonly Dictionary<int, string> _hostItemKey = new Dictionary<int, string>();
 
-        private void HostRegisterOwner(GameObject go, int actor, string key, bool startWeapon = false)
+        private void HostRegisterOwner(GameObject go, int actor, string key)
         {
             if (go == null) return;
             var pv = go.GetComponent<PhotonView>() ?? go.GetComponentInChildren<PhotonView>();
             if (pv == null || pv.ViewID == 0)
             {
-                if (startWeapon && pv != null) _startWeaponObjects.Add(pv.gameObject);
                 // singleplayer (test mode, self test): no network id – the host is the owner, equip it directly
                 var eqLocal = go.GetComponent<ItemEquippable>() ?? go.GetComponentInChildren<ItemEquippable>();
                 if (!SemiFunc.IsMultiplayer() && eqLocal != null) StartCoroutine(EquipNow(eqLocal));
                 return;
             }
             _hostItemKey[pv.ViewID] = key;
-            Send(MsgOwner, pv.ViewID, actor, true, startWeapon); // true: the owner puts it straight into the inventory
+            Send(MsgOwner, pv.ViewID, actor, true); // true: the owner puts it straight into the inventory
         }
 
         private void OnOwner(int viewId, int actor, bool equip)
@@ -130,10 +162,15 @@ namespace HideAndSeekMonster
             yield return EquipNow(eq);
         }
 
+        private float _equipBusyUntil;
+
         private System.Collections.IEnumerator EquipNow(ItemEquippable eq)
         {
-            yield return new WaitForSeconds(0.4f); // let it land / sync first
-            if (eq == null) yield break;
+            yield return new WaitForSeconds(0.4f); // let it sync first
+            // one after the other – two at once would both take the same free slot
+            for (float t = 0f; t < 8f && Time.time < _equipBusyUntil; t += 0.1f) yield return new WaitForSeconds(0.1f);
+            if (eq == null || eq.IsEquipped()) yield break;
+            _equipBusyUntil = Time.time + 0.6f;
             var inv = Inventory.instance;
             var grabber = Compat.Static("PhysGrabber", "instance") as PhysGrabber;
             int spot = inv != null ? inv.GetFirstFreeInventorySpotIndex() : -1;
@@ -255,7 +292,7 @@ namespace HideAndSeekMonster
         /// <summary>Gone for good (used up on the current map)?</summary>
         private bool UsedUp(int viewId) => _ownedSeenMap.TryGetValue(viewId, out int m) && m == CurrentMap();
 
-        /// <summary>Host, at round start: every remembered item goes back to its owner (in front of them).</summary>
+        /// <summary>Host, at round start: every remembered item goes back to its owner (into the inventory).</summary>
         private void HostReturnOwnedItems()
         {
             int n = 0, respawned = 0;
@@ -299,10 +336,14 @@ namespace HideAndSeekMonster
                     StartCoroutine(HostTakeAway(pv));
                     continue;
                 }
+                n++;
+                var eq = pv.GetComponent<ItemEquippable>();
+                if (eq != null && eq.IsEquipped()) continue; // still in the inventory
                 var rb = pv.GetComponent<Rigidbody>();
                 if (rb != null) { rb.position = pos; rb.velocity = Vector3.zero; }
                 pv.transform.position = pos;
-                n++;
+                Send(MsgOwner, kv.Key, kv.Value, true); // back into the inventory
+                StartCoroutine(HostKeepInHand(pv.gameObject, owner));
             }
             // the role fits again: back from the stash
             foreach (var s in _stash.ToList())

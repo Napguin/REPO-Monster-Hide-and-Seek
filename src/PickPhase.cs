@@ -6,8 +6,8 @@ using UnityEngine;
 namespace HideAndSeekMonster
 {
     /// <summary>
-    /// Item phase at the start of a round: everyone stands still and picks their item (I). The hiding time only starts
-    /// afterwards. It ends after PickSeconds (60 s) or as soon as everyone is done – taking your item counts as done,
+    /// Item phase at the start of a round: everyone picks their item (I) inside the closed truck (TruckGate.cs). The hiding
+    /// time only starts afterwards – the door opens. It ends after PickSeconds (60 s) or as soon as everyone is done – taking your item counts as done,
     /// J votes to skip.
     /// </summary>
     public partial class HideAndSeekManager
@@ -69,15 +69,16 @@ namespace HideAndSeekMonster
             _pickEndAt = 0f;
             _myPickSkip = false;
             if (Phase == Phase.Hiding) _phaseEndTime = Time.time + _hideDuration;
-            Banner(L.PickOver, new Color(0.4f, 1f, 0.5f), 2.5f);
+            Banner(Seeker != null && GameRefs.IsLocal(Seeker) ? L.PickOverHunter : L.PickOver, new Color(0.4f, 1f, 0.5f), 2.5f);
         }
 
-        /// <summary>Per frame while picking: hiding time doesn't run, everyone stands still, J = skip, done = auto skip.</summary>
+        /// <summary>Per frame while picking: hiding time doesn't run, everyone stays in the truck, J = skip, done = auto skip.</summary>
         private void PickTick()
         {
             if (!Picking) return;
             _phaseEndTime = Time.time + _hideDuration; // the hiding time hasn't started yet
-            if (!CursorWanted) Compat.Call(PlayerController.instance, "InputDisable", 0.2f);
+            GateTick();
+            if (_gate == null && !CursorWanted) Compat.Call(PlayerController.instance, "InputDisable", 0.2f); // no door on this map: stand still
 
             bool done = LocalPickDone();
             var kb = UnityEngine.InputSystem.Keyboard.current;

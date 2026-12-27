@@ -26,7 +26,7 @@ Hiders can press **V** during a round to switch to a third-person view.
 | Control | Action |
 |---|---|
 | **Left mouse** | Attack – lunge forward, 40 damage to hiders in front of you (players have 100 HP) |
-| **Right mouse** / **R** | Player scan – shows how many players are within 15 m (not where); those hiders get warned |
+| **Right mouse** / **R** | Player scan – shows how many players are within 15 m (not where) |
 | **Middle mouse** / **F** | Special ability (see below) |
 | **V** | Switch between third person (see your monster) and first person |
 
@@ -67,12 +67,12 @@ Every monster has one special (**middle mouse** / **F**). The ability bar at the
 |---|---|---|---|
 | Laser | 3 s beam, 50 damage per hit (every 0.5 s), walls block it; the Clown can't move while firing | 40 s | Clown |
 | Shot | one long-range shot, 60 damage to the first hider in the line of fire | 15 s | Huntsman |
-| Rapid Charge | 1.5x speed for 5 s with a visible aura, 20 damage every 0.5 s to hiders close by, no main attack meanwhile | 40 s | Reaper, Animal, Elsa, Bella |
+| Sprint | 1.5x speed for 5 s with a visible aura, 20 damage every 0.5 s to hiders close by, no main attack meanwhile | 40 s | Reaper, Animal, Elsa, Bella |
 | Flying Charge | attack form, fly for 6 s (jump = up, crouch = down), 10 damage every 0.5 s to hiders close by | 30 s | Apex Predator |
 | Charge | stops for a moment, then dashes forward very fast (about 14 m, horizontal only) – 50 damage on contact | 30 s | Robe, Headgrab |
 | Lunge | like Charge, but in the camera direction – also up/down and in the air – 50 damage on contact | 30 s | Headman, Chef |
 | Tumble-Bash | rolls around fast for up to 5 s, steered with the camera (jump works, press again to stop), softly bouncing off walls, small enough to roll under tables; anyone hit tumbles, gets knocked away and takes 15 damage | 30 s | Tick |
-| Radar Ping | position and distance of every hider within 30 m for 2 s; hiders are told whether they were detected | 120 s | Peeper, Loom |
+| Radar Ping | position and distance of every hider within 30 m for 2 s | 120 s | Peeper, Loom |
 | Flying Grab | invisible bubble (4 m) around the monster: hiders inside tumble and are stunned for 8 s so the monster can grab and carry them; no main attack meanwhile. The Oogly can always fly | 30 s | Oogly |
 | Zero-G Grab | stun bubble (6 m) with zero gravity: hiders inside tumble, float and are stunned for 8 s so the monster can grab them; no main attack meanwhile | 30 s | Mentalist |
 | Balloon Mines | places a balloon hovering in the air (5 balloons; with none free, the oldest hanging one is moved to you); when a hider gets close it explodes – 40 damage within 2.5 m | 3 s between balloons / moves; a popped one can be placed again after 40 s | Birthday Boy |
@@ -84,10 +84,10 @@ Every monster has one special (**middle mouse** / **F**). The ability bar at the
 | Launch | the closest hider within 6 m tumbles and gets launched in the camera direction (25 damage) | 30 s | Upscream |
 | Impulse | hiders within 9 m tumble and get sucked towards the monster, then a shockwave blasts them away (40 damage) | 30 s | Trudge |
 | Noxious Gas | spews 5 large gas clouds that linger for 10 s – hiders in the gas are tranquilized (very slow, sluggish camera) for 5 s – still in the gas after that means another 5 s | 40 s | Heart Hugger |
-| Swarm | summons 5 real Gnomes / Bangers of the game that hunt hiders on their own for 30 s (they have to spot them first, and they ignore the monster) | 70 s | Gnome, Banger |
+| Swarm | summons 5 real Gnomes / Bangers of the game that hunt hiders on their own for 15 s (they have to spot them first, and they ignore the monster) | 60 s after they are gone | Gnome, Banger |
 | Gamble | a random special – one of the specials the other monsters have right now (laser, tornado, lasso, gas, grabs, …) | 30 s | Gambit |
 
-Hiders see which special the monster has while they hide and get a warning when it is used.
+Hiders see which special the monster has while they hide. They get no message when it is used.
 
 ### Scores
 Points add up over all rounds. They are shown after each round and in the F8 menu (the host can reset them).
@@ -98,12 +98,15 @@ Points add up over all rounds. They are shown after each round and in the F8 men
 ### Phases
 | Phase | What happens |
 |---|---|
-| **Item time** | Everyone stands still and picks their free item (**I**). Ends after 60 s or when everyone is done (**J** = skip). |
+| **Item time** | Everyone picks their free item (**I**) and can walk around inside the truck – its door is closed until the hiding time starts. (With *Blind monster while hiding* the hunter stands still.) Ends after 60 s or when everyone is done (**J** = skip). |
 | **Hiding** | The monster is frozen and its screen is black. Hiders run and hide. |
 | **Hunting** | The monster is released and hunts. |
 | **End** | The monster wins when every hider is dead. The hiders win if at least one survives the hunt timer. |
 
-Normal enemies are despawned while a round is running (can be turned off).
+**Disable normal enemies** (F8 menu) takes effect immediately: no normal enemies in the level, also before and between
+rounds. Switched off, they only stay away until the hunt starts.
+
+**Who is the monster?** The host picks a player, *Random* or *Take turns* (every round the next player in line).
 
 ### Items
 Every player picks 1 free item at round start (item time, **I** key), following the item gallery in How To Play:
@@ -119,21 +122,23 @@ The item goes straight into the inventory, **upgrades work right away**. The hun
 - **Valuable Tracker = trap scanner:** shows all harmful valuables through walls, infinite range.
 - **Extraction Tracker = hunter radar:** shows the hunter through walls within 25 m.
 
-Melee weapons and the classic hunter's start weapon have infinite uses, all other guns limited ammo per round. Owned
+Melee weapons have infinite uses, guns limited ammo per round. Owned
 items come back to their owner at the next round start – unless they were used up. Items the owner can't have in the new
 role are **put away until the roles swap** back.
 
 ### Classic mode
-Switch it on in the F8 menu (`Round / Mode`). The hunter stays a normal player: while the others hide they press **I**
-and pick a **melee weapon or gun of choice** (it appears in front of them). The start weapon has infinite uses for
-the round; a gun as second item has limited ammo and can't be recharged until the next round. The hunter may then press **I** again for a second item. Hiders can't grab melee weapons, may wrestle
+Switch it on in the F8 menu (`Round / Mode`). The hunter stays a normal player: in the item time they press **I**,
+take an item and then choose a free **start weapon: frying pan or sword**. With a gun (any except tranq gun, pulse
+pistol and Boltzap) they may also choose the **Prodzap**. Melee weapons never wear out; guns have limited ammo and
+can't be recharged until the next round. Hiders can't grab melee weapons, may wrestle
 guns but only fire the tranq / pulse pistol, and can't put the hunter's weapons into their inventory.
 Items handed out by the mod (start weapon, free items) go back to their owner at the start of the next round, or are put
 away until the owner is the hunter again.
 
 ### After the round
 Surviving hiders are shown to everyone, all dead players are revived and healed right where they are, and everyone
-gets **60 seconds to look at the hiding spots** (the monster keeps its monster form). Press **J** to vote for skipping –
+gets **3 minutes to look at the hiding spots** (the monster keeps its monster form). Whoever gets hurt or dies
+meanwhile is healed / revived. Press **J** to vote for skipping –
 a majority skips it. Then everyone is teleported into the truck for a **15 s vote**: volunteer to be the next monster
 (a random volunteer gets it) and vote whether to stay on this map or switch to one of three other maps. After that the
 **next round starts by itself** (after a new map has loaded). At every round start all weapons, equipment and items
@@ -151,14 +156,15 @@ The round settings of the **host** are used for everyone.
 | General / Language | English | English or Deutsch |
 | Round / HideTime | 30 | Seconds to hide |
 | Round / RoundTime | 300 | Seconds the monster has to hunt |
-| Round / DisableEnemies | true | Despawn normal enemies during a round |
+| Round / DisableEnemies | true | No normal enemies, takes effect immediately (off: only until the hunt starts) |
+| Round / TurnOrder | false | Players take turns being the monster (also in the F8 menu) |
 | Round / MapLevel | 0 | Level (map size) for new maps from the menu / map vote, 0 = keep current |
-| Round / Mode | Monster | Monster: hunter becomes a monster. Classic: hunter stays a player with a melee weapon of choice |
-| Round / FreeItem | true | Everyone – hiders and the monster – may take 1 free item at round start (I key); in Classic mode the hunter picks the start weapon first |
+| Round / Mode | Monster | Monster: hunter becomes a monster. Classic: hunter stays a player with a frying pan or sword |
+| Round / FreeItem | true | Everyone – hiders and the monster – may take 1 free item at round start (I key); in Classic mode the hunter picks the start weapon afterwards |
 | Round / BanWeapons | true | Monster mode: guns, melee weapons and cart cannons can't be grabbed (tranq / pulse pistol allowed, limited ammo and no recharging) |
 | Round / AfterRound | true | Reveal survivors, revive + heal, truck, vote for seeker and map |
 | Round / PickSeconds | 60 | Round start: time to pick your item (I) before the hiding time starts – ends early when everyone is done (J = skip) |
-| Round / InspectSeconds | 60 | After a round: time to look at the hiding spots (majority vote with J skips it), 0 = none |
+| Round / InspectSeconds | 180 | After a round: time to look at the hiding spots (majority vote with J skips it), 0 = none |
 | Round / AutoNextRound | true | The next round starts by itself after the 15 s vote in the truck |
 | Round / SkipKey | J | Vote to skip the time to look at the hiding spots |
 | Seeker / AttackRange | 2.8 | Reach of the attack in metres |
@@ -171,6 +177,7 @@ The round settings of the **host** are used for everyone.
 | Seeker / InfiniteStamina | true | Monster never runs out of stamina |
 | Seeker / Invincible | false | Monster can't be damaged (off: hiders may kill it with traps and win) |
 | Seeker / BlindWhileHiding | true | Black screen for the monster while the others hide |
+| Seeker / MonsterVolume | 0.5 | Volume of the monster sounds on your PC (1 = as before 2.1.15) |
 | Seeker / MonsterScale | 1.0 | Size of the monster model |
 | Round / SeekerChoosesMonster | true | Seeker picks their monster while the others hide |
 | Seeker / CanGrab | true | Monster can grab (needed for doors) |

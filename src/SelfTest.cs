@@ -234,7 +234,7 @@ namespace HideAndSeekMonster
                 if (inHider != (role == ItemRole.Hiders || role == ItemRole.Both)) wrong.Add($"{kv.Key}: hider list {inHider} (role {role})");
                 if (inMonster != (want == ItemRole.Both || (want == ItemRole.Hunter && !IsGunOrMelee(it)))) wrong.Add($"{kv.Key}: monster list {inMonster} (role {want})");
                 if (inHunter != (want == ItemRole.Both || want == ItemRole.Hunter)) wrong.Add($"{kv.Key}: classic hunter list {inHunter} (role {want})");
-                if (inWeapons != (IsGunOrMelee(it) && !IsCartCannon(it))) wrong.Add($"{kv.Key}: start weapon list {inWeapons}");
+                if (inWeapons != (kv.Key == "Item Melee Frying Pan" || kv.Key == "Item Melee Sword" || kv.Key == "Item Melee Stun Baton")) wrong.Add($"{kv.Key}: start weapon list {inWeapons}");
                 bool banned = IsBannedWeapon(it), wantBan = IsCartCannon(it) || (IsGunOrMelee(it) && role == ItemRole.Hunter);
                 if (banned != wantBan) wrong.Add($"{kv.Key}: monster-mode ban {banned}, expected {wantBan}");
                 if (IsDefibrillator(it)) { defib++; if (!inHider || inMonster || inHunter) wrong.Add($"{kv.Key}: defibrillator only for hiders"); }
@@ -328,15 +328,44 @@ namespace HideAndSeekMonster
             if (!Check("classic-start", RoundActive && ClassicActive && Seeker != null && GameRefs.IsLocal(Seeker), $"classic round, hunter local: {Seeker != null && GameRefs.IsLocal(Seeker)}")) yield break;
             Check("pick-phase", Picking, $"item time running: {Picking}");
 
-            string key = StartWeaponList().FirstOrDefault(k => ItemOf(k)?.itemType == SemiFunc.itemType.melee && PrefabHasEquip(ItemOf(k)))
-                         ?? StartWeaponList().FirstOrDefault(k => PrefabHasEquip(ItemOf(k)));
-            if (key == null) { Check("it-classic", false, "no start weapon that fits into the inventory"); yield break; }
-            var go = HostGiveFreeItem(LocalActor, key);
+            const string pan = "Item Melee Frying Pan", baton = "Item Melee Stun Baton", gun = "Item Gun Handgun", bolt = "Item Gun Stun";
+            _pickEndAt = Mathf.Max(_pickEndAt, Time.time + 40f);
+            // the item comes first, then the start weapon; the Prodzap only with a real gun
+            bool early = CanPickStartWeapon;
+            var boltGo = HostGiveFreeItem(LocalActor, bolt);
+            _freeItemTaken = true;
+            bool now = CanPickStartWeapon;
+            var refused = HostGiveFreeItem(LocalActor, baton);
+            yield return new WaitForSeconds(2f);
+            var boltEq = EqOf(boltGo);
+            bool boltIn = boltEq != null && boltEq.IsEquipped();
+            _hostFreeItemGiven.Clear();
+            float lowest = 99f;
+            var gunGo = HostGiveFreeItem(LocalActor, gun);
+            var gunEq = EqOf(gunGo);
+            for (float t = 0f; t < 2.5f && gunEq != null && !gunEq.IsEquipped(); t += Time.deltaTime) { lowest = Mathf.Min(lowest, gunGo.transform.position.y - SeekerPosition().y); yield return null; }
+            Check("it-nodrop", gunEq != null && gunEq.IsEquipped() && lowest > 0.7f && lowest < 5f, $"gun in the inventory {gunEq != null && gunEq.IsEquipped()}, lowest point on the way {lowest:0.0} m above the floor");
+            _freePickOpen = true;
+            yield return new WaitForSeconds(0.4f);
+            Shot("01_classic_start_weapon");
+            yield return null;
+            _freePickOpen = false;
+            var go = HostGiveFreeItem(LocalActor, baton);
             yield return new WaitForSeconds(2.5f);
             var eq = EqOf(go);
             bool equipped = eq != null && eq.IsEquipped();
-            Check("it-classic", equipped, $"start weapon '{ItemLabel(key)}' {(equipped ? "is in the inventory" : go == null ? "was not spawned" : "is NOT in the inventory")}");
-            Shot("01_classic_start_weapon");
+            Check("it-classic", !early && now && boltIn && refused == null && equipped, $"weapon menu before the item {early}, after it {now}; Boltzap in the inventory {boltIn}, Prodzap with it refused {refused == null}; with a gun: Prodzap in the inventory {equipped}");
+            // never picked one: frying pan at the start of the hunt
+            _hostStartWeaponGiven.Clear();
+            try { Inventory.instance?.ForceUnequip(); } catch { /* empty */ }
+            yield return new WaitForSeconds(1f);
+            foreach (var x in new[] { boltGo, gunGo }) if (x != null) Destroy(x);
+            HostEnsureStartWeapon();
+            yield return new WaitForSeconds(2.5f);
+            var panItem = Object.FindObjectsOfType<ItemAttributes>().FirstOrDefault(a => a.item == ItemOf(pan));
+            var panEq = panItem != null ? EqOf(panItem.gameObject) : null;
+            Check("it-pan", panEq != null && panEq.IsEquipped(), $"no weapon picked: frying pan at the start of the hunt {panEq != null && panEq.IsEquipped()}");
+            if (panItem != null) { try { Inventory.instance?.ForceUnequip(); } catch { /* empty */ } yield return new WaitForSeconds(1f); Destroy(panItem.gameObject); }
             if (ammo) yield return StStep("ammo", StAmmo());
             // the weapon must not lie around in the truck for the next checks (it knocks people over)
             try { Inventory.instance?.ForceUnequip(); } catch { /* empty */ }
@@ -411,33 +440,31 @@ namespace HideAndSeekMonster
             }
             Check("ammo-guns", guns.Count > 0 && badGuns.Count == 0, $"shots until empty, no recharging: {string.Join(", ", guns)}" + (badGuns.Count > 0 ? " – problems: " + string.Join("; ", badGuns) : ""));
             Check("ammo-others", others.Count > 0 && badOthers.Count == 0, $"melee keeps its energy, staffs use it: {string.Join(", ", others)}" + (badOthers.Count > 0 ? " – problems: " + string.Join("; ", badOthers) : ""));
-            // the start weapon – every gun once – never runs out; the same gun as second item does
+            // a gun from the picker is limited, too
             var start = new List<string>(); var badStart = new List<string>();
             try { Inventory.instance?.ForceUnequip(); } catch { /* empty */ }
-            foreach (var gunKey in StartWeaponList().Where(k => ItemOf(k).itemType == SemiFunc.itemType.gun).ToList())
-                for (int second = 0; second < 2; second++)
-                {
-                    if (second == 1 && gunKey != "Item Gun Shotgun") break;
-                    _pickEndAt = Mathf.Max(_pickEndAt, Time.time + 30f); _phaseEndTime = Time.time + 60f;
-                    if (second == 0) _hostStartWeaponGiven.Clear(); else _hostFreeItemGiven.Clear();
-                    var go = HostGiveFreeItem(LocalActor, gunKey);
-                    yield return new WaitForSeconds(1.2f);
-                    try { Inventory.instance?.ForceUnequip(); } catch { /* empty */ }
-                    yield return new WaitForSeconds(0.8f);
-                    var gun = go != null ? go.GetComponentInChildren<ItemGun>() : null;
-                    var bat = go != null ? go.GetComponentInChildren<ItemBattery>() : null;
-                    if (gun == null || bat == null) { badStart.Add(gunKey + ": not handed out"); continue; }
-                    go.GetComponentInChildren<Rigidbody>().isKinematic = true;
-                    go.transform.rotation = Quaternion.FromToRotation(gun.gunMuzzle.forward, Vector3.up) * go.transform.rotation;
-                    int s0 = StShots;
-                    for (int n = 0; n < 25 && Compat.Get<int>(bat, "batteryLifeInt") > 0; n++) { gun.ShootRPC(); yield return new WaitForSeconds(0.06f); }
-                    int fired = StShots - s0; float left = Compat.Get<float>(bat, "batteryLife");
-                    string line = $"{ItemLabel(gunKey)}{(second == 1 ? " as 2nd item" : "")} {fired} shots, {left:0} %";
-                    start.Add(line);
-                    if (second == 0 ? fired < 25 || left < 99f : fired > 10 || left > 0f) badStart.Add(line);
-                    Destroy(go);
-                }
-            Check("ammo-start", start.Count > 1 && badStart.Count == 0, $"start weapon infinite, second gun limited: {string.Join(", ", start)}" + (badStart.Count > 0 ? " – problems: " + string.Join("; ", badStart) : ""));
+            foreach (var gunKey in new[] { "Item Gun Shotgun", "Item Gun Handgun" })
+            {
+                _pickEndAt = Mathf.Max(_pickEndAt, Time.time + 30f); _phaseEndTime = Time.time + 60f;
+                _hostFreeItemGiven.Clear();
+                var go = HostGiveFreeItem(LocalActor, gunKey);
+                yield return new WaitForSeconds(1.8f);
+                try { Inventory.instance?.ForceUnequip(); } catch { /* empty */ }
+                yield return new WaitForSeconds(0.8f);
+                var gun = go != null ? go.GetComponentInChildren<ItemGun>() : null;
+                var bat = go != null ? go.GetComponentInChildren<ItemBattery>() : null;
+                if (gun == null || bat == null) { badStart.Add(gunKey + ": not handed out"); continue; }
+                go.GetComponentInChildren<Rigidbody>().isKinematic = true;
+                go.transform.rotation = Quaternion.FromToRotation(gun.gunMuzzle.forward, Vector3.up) * go.transform.rotation;
+                int s0 = StShots;
+                for (int n = 0; n < 25 && Compat.Get<int>(bat, "batteryLifeInt") > 0; n++) { gun.ShootRPC(); yield return new WaitForSeconds(0.06f); }
+                int fired = StShots - s0; float left = Compat.Get<float>(bat, "batteryLife");
+                string line = $"{ItemLabel(gunKey)} {fired} shots, {left:0} %";
+                start.Add(line);
+                if (fired < 1 || fired >= 25 || left > 0f) badStart.Add(line);
+                Destroy(go);
+            }
+            Check("ammo-start", start.Count > 1 && badStart.Count == 0, $"guns from the picker are limited: {string.Join(", ", start)}" + (badStart.Count > 0 ? " – problems: " + string.Join("; ", badStart) : ""));
             // next round start: everything is full again
             var g2 = SpawnPrefabAt("gun", all.First(kv => kv.Value.itemType == SemiFunc.itemType.gun).Value.prefab, SeekerPosition() + Vector3.up + Vector3.forward * 1.5f, true);
             yield return new WaitForSeconds(0.5f);
@@ -702,10 +729,10 @@ namespace HideAndSeekMonster
                 bool ever = false, end = false;
                 _bannerText = "";
                 bool banWant = IsBannedWeapon(ItemOf(key)) || IsDefibrillator(ItemOf(key)) || IsWalkie(ItemOf(key));
-                for (int attempt = 0; attempt < 3 && !ever; attempt++)
+                for (int attempt = 0; attempt < 8 && !ever; attempt++)
                 {
                     // look at a solid part of it
-                    var col = go.GetComponentsInChildren<Collider>().Where(c => !c.isTrigger && c.enabled).OrderByDescending(c => c.bounds.size.sqrMagnitude).Skip(attempt).FirstOrDefault();
+                    var col = go.GetComponentsInChildren<Collider>().Where(c => !c.isTrigger && c.enabled).OrderByDescending(c => c.bounds.size.sqrMagnitude).Skip(attempt % 4).FirstOrDefault();
                     Vector3 target = col != null ? col.bounds.center : pgo.transform.position;
                     Compat.Call(Compat.Static("CameraAim", "Instance"), "SetPlayerAim", Quaternion.LookRotation(target - cam.transform.position), true);
                     yield return new WaitForSeconds(0.4f);

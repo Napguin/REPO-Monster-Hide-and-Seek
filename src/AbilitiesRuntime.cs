@@ -12,7 +12,7 @@ namespace HideAndSeekMonster
         // local seeker
         private float _revealUntil;
         private readonly List<(Vector3 pos, string name)> _radarTargets = new List<(Vector3, string)>();
-        // all clients: Rapid Charge / Flying Charge
+        // all clients: Sprint / Flying Charge
         private float _chargeUntil;
         private AbilityType _chargeType;
         private bool Charging => Time.time < _chargeUntil;
@@ -52,13 +52,6 @@ namespace HideAndSeekMonster
                         + AliveDummies().Count(d => FlatDistance(d.transform.position, roarPos) <= ScanRange);
                 Banner(n > 0 ? L.ScanFound(n) : L.ScanNothing, new Color(1f, 0.6f, 0.3f), 2.5f);
                 Plugin.Log.LogInfo($"[Monster] scan: {n} player(s) within {ScanRange}m");
-                return;
-            }
-            var local = GameRefs.LocalAvatar;
-            if (local != null && IsAlive(local) && FlatDistance(PlayerPos(local), roarPos) <= ScanRange)
-            {
-                _flashUntil = Time.time + 0.6f;
-                Banner(L.Scanned, new Color(1f, 0.5f, 0.3f), 2f);
             }
         }
 
@@ -179,9 +172,7 @@ namespace HideAndSeekMonster
         {
             bool localSeeker = Seeker != null && GameRefs.IsLocal(Seeker);
             dir = dir.sqrMagnitude > 0.001f ? dir.normalized : Vector3.forward;
-            if (gambled) Banner(L.Gambled(Abilities.Name(ability)), Abilities.UnityColor(AbilityType.Gamble), 2f);
-            string hiderMsg = L.AbilityUsedByMonster(ability);
-            if (!localSeeker && !gambled && !string.IsNullOrEmpty(hiderMsg)) Banner(hiderMsg, Abilities.UnityColor(ability), 2f);
+            if (gambled && localSeeker) Banner(L.Gambled(Abilities.Name(ability)), Abilities.UnityColor(AbilityType.Gamble), 2f); // hiders get no message
             if (_monster != null) _monster.PlaySpecial(gambled ? AbilityType.Gamble : ability, gambled ? 0f : Abilities.Duration(ability));
 
             switch (ability)
@@ -439,7 +430,7 @@ namespace HideAndSeekMonster
                             HostDamageDummy(d, Abilities.LeapDamage, sp, "leap");
                 }
 
-                // Rapid / Flying Charge: damage every 0.5 s to everyone in the radius
+                // Sprint / Flying Charge: damage every 0.5 s to everyone in the radius
                 if (Charging && Time.time >= _chargeTickAt)
                 {
                     _chargeTickAt = Time.time + Abilities.DamageTick;
@@ -647,7 +638,7 @@ namespace HideAndSeekMonster
             }
         }
 
-        /// <summary>Rapid / Flying Charge: coloured aura pulses around the monster (everyone sees it).</summary>
+        /// <summary>Sprint / Flying Charge: coloured aura pulses around the monster (everyone sees it).</summary>
         private void ChargeFxTick()
         {
             if (!Charging || Seeker == null || Time.time < _chargeFxAt) return;
@@ -965,18 +956,7 @@ namespace HideAndSeekMonster
                     if (Vector3.Distance(d.transform.position, center) <= Abilities.RadarRange) _radarTargets.Add((d.transform.position + Vector3.up * 2f, d.DummyName));
                 _revealUntil = Time.time + Abilities.Duration(AbilityType.Reveal);
                 Banner(L.RadarFound(_radarTargets.Count), col, 2f);
-                return;
             }
-
-            var local = GameRefs.LocalAvatar;
-            if (local == null || !IsAlive(local) || !_hiderViewIds.Contains(local.photonView.ViewID)) return;
-            bool detected = Vector3.Distance(PlayerPos(local), center) <= Abilities.RadarRange;
-            if (detected)
-            {
-                _flashUntil = Time.time + 0.8f;
-                Banner(L.RadarDetected, new Color(1f, 0.25f, 0.25f), 3f);
-            }
-            else Banner(L.RadarSafe, new Color(0.45f, 1f, 0.55f), 3f);
         }
 
         private void ClearAbilities()

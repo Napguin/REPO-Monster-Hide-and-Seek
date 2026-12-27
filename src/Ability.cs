@@ -8,9 +8,9 @@ namespace HideAndSeekMonster
         None = 0,
         Laser = 1,     // Clown: the game's laser
         Shot = 2,      // long range single shot
-        Sprint = 3,    // "Rapid Charge": double speed, damages everyone close
+        Sprint = 3,    // 1.5x speed, damages everyone close
         Leap = 4,      // jump forward, kills on contact with a larger reach
-        Reveal = 5,    // "Radar Ping": shows hiders in range, they get warned
+        Reveal = 5,    // "Radar Ping": shows hiders in range (they are not told)
         Throw = 6,     // throw a projectile that kills on hit
         Shockwave = 7, // stun / slow every hider nearby
         FlyingCharge = 8, // Apex Predator: fly + damage everyone close (attack form)
@@ -85,7 +85,7 @@ namespace HideAndSeekMonster
             {
                 case AbilityType.Laser: return 40f;
                 case AbilityType.Shot: return 15f;
-                case AbilityType.Sprint: return 40f;          // Rapid Charge
+                case AbilityType.Sprint: return 40f;
                 case AbilityType.FlyingCharge: return 30f;
                 case AbilityType.Bomb: return 40f;
                 case AbilityType.Puke: return 30f;
@@ -96,7 +96,7 @@ namespace HideAndSeekMonster
                 case AbilityType.FlyingGrab: return 30f;
                 case AbilityType.ZeroGGrab: return 30f;
                 case AbilityType.NoxiousGas: return 40f;
-                case AbilityType.Swarm: return 70f;
+                case AbilityType.Swarm: return SwarmLife + 60f; // 60 s after they are gone
                 case AbilityType.Charge: return 30f;
                 case AbilityType.Lunge: return 30f;
                 case AbilityType.ItemThrow: return 6f;
@@ -139,9 +139,10 @@ namespace HideAndSeekMonster
         }
 
         // ---- damage values (players have 100 HP) ----
+        public const float SwarmLife = 15f;
         public const int ShotDamage = 60, ThrowDamage = 40, LeapDamage = 40;
         public const int LaserDamage = 50;          // per hit (every 0.5 s while in the beam)
-        public const int RapidChargeDamage = 20;    // per tick
+        public const int SprintDamage = 20;    // per tick
         public const int FlyingChargeDamage = 10;   // per tick
         public const float DamageTick = 0.5f;
         public const float ChargeRadius = 2.2f;
@@ -207,7 +208,7 @@ namespace HideAndSeekMonster
             var n = (monster ?? "").ToLowerInvariant();
             return n == "oogly" || n == "spewer";
         }
-        public static int ChargeDamage(AbilityType a) => a == AbilityType.FlyingCharge ? FlyingChargeDamage : RapidChargeDamage;
+        public static int ChargeDamage(AbilityType a) => a == AbilityType.FlyingCharge ? FlyingChargeDamage : SprintDamage;
         public static float ChargeSpeed(AbilityType a) => 1.5f;
 
         public static string Name(AbilityType a) => L.AbilityName(a);

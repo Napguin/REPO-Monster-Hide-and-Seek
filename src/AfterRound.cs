@@ -136,7 +136,8 @@ namespace HideAndSeekMonster
             _voteMapIds = ids.ToArray();
             _voteOpen = true; // right away on the host – the network echo comes a bit later
             _voteEndAt = Time.time + VoteSeconds;
-            Send(MsgVoteStart, names.ToArray(), VoteSeconds);
+            var turn = Plugin.TurnOrder.Value ? NextSeekerInLine(AllPlayers().ToList()) : null;
+            Send(MsgVoteStart, names.ToArray(), VoteSeconds, turn != null ? NameOf(turn) : "");
         }
 
         private int ActorOf(PlayerAvatar p) => p?.photonView?.Owner != null ? p.photonView.Owner.ActorNumber : -1;
@@ -170,6 +171,13 @@ namespace HideAndSeekMonster
             PlayerAvatar next = volunteers.Count > 0 ? volunteers[Random.Range(0, volunteers.Count)] : null;
             _selectedViewId = next != null ? next.photonView.ViewID : -1;
             _nextSeekerKey = next != null ? PlayerKey(next) : null;
+            if (Plugin.TurnOrder.Value)
+            {
+                // turn order: the round start picks the next in line (someone may leave until then)
+                next = NextSeekerInLine(AllPlayers().ToList());
+                _selectedViewId = -1;
+                _nextSeekerKey = null;
+            }
 
             // map: most votes, ties keep the map
             var counts = new int[_voteMapIds.Length];
@@ -241,6 +249,7 @@ namespace HideAndSeekMonster
         private void OnRegroup(Vector3 truck)
         {
             _inspectEndAt = 0f;
+            _afterMatch = true;
             _revealIds = new int[0];
             StartCoroutine(LocalRegroup(truck));
         }
@@ -314,8 +323,11 @@ namespace HideAndSeekMonster
             if (me != null) me.transform.position = pos;
         }
 
-        private void OnVoteStart(string[] maps, float seconds)
+        private string _voteTurnName = ""; // turn order: whose turn it is (no volunteers then)
+
+        private void OnVoteStart(string[] maps, float seconds, string turnName)
         {
+            _voteTurnName = turnName ?? "";
             _voteOpen = true;
             _voteEndAt = Time.time + seconds;
             _voteMaps = maps ?? new string[0];
@@ -386,6 +398,13 @@ namespace HideAndSeekMonster
             y += 44 * u;
 
             // seeker volunteer
+            if (_voteTurnName != "")
+            {
+                GUI.Label(new Rect(r.x + pad, y, w - 2 * pad, 42 * u), L.VoteTurn(_voteTurnName), _mSection);
+                y += 84 * u;
+            }
+            else
+            {
             string vol = _myVolunteer ? $"[{L.On}]  {L.VoteWantSeeker}" : $"[{L.Off}]  {L.VoteWantSeeker}";
             if (GUI.Button(new Rect(r.x + pad, y, w - 2 * pad, 42 * u), vol, _myVolunteer ? _cardSelStyle : _cardStyle))
             {
@@ -396,6 +415,7 @@ namespace HideAndSeekMonster
             string list = _voteVolunteers.Length > 0 ? string.Join(", ", _voteVolunteers) : L.VoteNoVolunteers;
             GUI.Label(new Rect(r.x + pad, y, w - 2 * pad, 26 * u), $"<color=#a89a9c>{list}</color>", _mSmall);
             y += 36 * u;
+            }
 
             // map
             GUI.Label(new Rect(r.x + pad, y, w - 2 * pad, 30 * u), L.VoteMap, _mSection);

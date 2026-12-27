@@ -32,7 +32,13 @@ namespace HideAndSeekMonster
             if (InLevel() && GameRefs.LocalAvatar != null)
             {
                 yield return StStep("items", StItemChecks());
+                StTurnOrder();
+                yield return StStep("enemies", StEnemyRule());
+                Plugin.Mode.Value = GameMode.Classic;
+                yield return StStep("classic", StClassicRound(false));
+                Plugin.Mode.Value = GameMode.Monster;
                 yield return StStartRound(MonsterCatalog.Entries.Count > 0 ? MonsterCatalog.Entries[0].Name : null);
+                yield return StStep("truck", StTruckGate());
                 yield return StStep("upgrade", StUpgrade());
                 yield return StSkipToHunt();
                 _phaseEndTime = Time.time + 200f;
@@ -41,6 +47,10 @@ namespace HideAndSeekMonster
                     yield return StStep("weapon-ban", StRealBan());
                     yield return StStep("trackers", StTrackers());
                     yield return StStep("pages", StPages());
+                    yield return StStep("menu-mouse", StMenuMouse());
+                    yield return StStep("volume", StVolume());
+                    _phaseEndTime = Time.time + 60f;
+                    yield return StStep("swarm", StSwarmTime());
                 }
             }
             Plugin.Mode.Value = mode;

@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.1.15 (beta)
+- **Item time inside the truck:** everyone can walk around, the truck door is closed and opens when the hiding time
+  starts. With *Blind monster while hiding* the hunter still stands still.
+- **Items go straight into the inventory** and no longer drop on the ground – also the ones that come back to you at the
+  next round start. (With a full inventory the item still lies in front of you.)
+- **Classic mode:** first the item, then a menu for the free start weapon: **frying pan or sword**, with a gun (any except
+  tranq gun, pulse pistol and Boltzap) also the **Prodzap**. Guns are no start weapon any more and always have limited
+  ammo. A hunter who picks no weapon gets the frying pan.
+- **Disable normal enemies** takes effect immediately, also before the first and between rounds. Switched off, enemies
+  stay away until the hunt starts.
+- **Take turns:** new choice for who is the monster – every round the next player in line.
+- **After the round:** 3 minutes instead of 1 to look at the hiding spots; players who get hurt are healed, players who
+  die are revived.
+- **Gnomes / Bangers** live for 15 s, the special is ready again 60 s after that.
+- Hiders no longer see a message when the monster uses a special, the scan or the radar.
+- *Rapid Charge* is now called **Sprint**.
+- Moving the mouse in a menu of the mod no longer moves the camera.
+- **Monster sounds are half as loud** – adjustable in the F8 menu / config (`Seeker / MonsterVolume`).
+
 ## 2.1.14 (beta) – new rules
 New **How To Play** (21 pages) and new Swarm drawings (Gnomes, Bangers) by Flyguy – and the rules that go with them:
 - **New item gallery:** tranq, pulse pistol, stun / pulse grenades, pulse mine, zap trap and leaf blower are for both

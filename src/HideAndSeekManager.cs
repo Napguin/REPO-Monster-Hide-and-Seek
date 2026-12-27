@@ -204,7 +204,8 @@ namespace HideAndSeekMonster
             Safe("pick", PickTick);
             Safe("session", SessionTick);
             Safe("owned items", HostOwnedItemsTick);
-            Safe("after-round enemies", AfterRoundEnemiesTick);
+            Safe("enemies", EnemiesTick);
+            Safe("after match", AfterMatchTick);
             Safe("trackers", TrackerTick);
             Safe("self test", SelfTestTick);
 
@@ -213,6 +214,7 @@ namespace HideAndSeekMonster
                 ShowCursor();
                 Compat.Call(Compat.Static("CursorManager", "instance"), "Unlock", 0.2f);
                 Compat.Call(PlayerController.instance, "InputDisable", 0.2f);
+                if (CameraAim.Instance != null) CameraAim.Instance.OverrideAimStop(); // the mouse belongs to the menu, not to the view
             }
 
             if (!RoundActive)
@@ -234,6 +236,7 @@ namespace HideAndSeekMonster
                 if (IsHost && Seeker != null) Send(MsgMonsterSet, _monsterName); // everyone hunts with the host's monster
                 _phaseEndTime = Time.time + _roundHuntTime;
                 Banner(L.HuntStarted, new Color(1f, 0.2f, 0.2f), 3f);
+                if (IsHost) HostEnsureStartWeapon();
                 if (_monster != null) _monster.PlayRoar();
             }
 
@@ -324,7 +327,7 @@ namespace HideAndSeekMonster
             if (_roundClassic)
             {
                 // Classic: the hunter is a normal player with a weapon – frozen while the others hide, nothing else
-                if (localSeeker && Phase == Phase.Hiding) Safe("freeze", () => Compat.Call(PlayerController.instance, "InputDisable", 0.2f));
+                if (localSeeker && SeekerFrozen) Safe("freeze", () => Compat.Call(PlayerController.instance, "InputDisable", 0.2f));
                 return;
             }
             float h = _monster != null ? _monster.BodyHeight : 2f;
@@ -343,7 +346,7 @@ namespace HideAndSeekMonster
             var pc = PlayerController.instance;
             if (Phase == Phase.Hiding)
             {
-                Safe("freeze", () => Compat.Call(pc, "InputDisable", 0.2f)); // frozen while the others hide
+                if (SeekerFrozen) Safe("freeze", () => Compat.Call(pc, "InputDisable", 0.2f)); // frozen while the others hide
                 return;
             }
 
@@ -503,17 +506,6 @@ namespace HideAndSeekMonster
         private void HostTick()
         {
             if (_hostEndSent) return; // the round is already over, waiting for the end message
-            if (Plugin.DisableEnemies.Value)
-            {
-                _enemyTick -= Time.deltaTime;
-                if (Time.time < _despawnPauseUntil) _enemyTick = Mathf.Max(_enemyTick, 0.2f); // Swarm is spawning
-                if (_enemyTick <= 0f)
-                {
-                    _enemyTick = 1f;
-                    DespawnEnemies();
-                }
-            }
-
             var hiders = AliveHiders();
             if (!_roundTest) RecordEliminations(hiders);
 
@@ -1032,7 +1024,7 @@ namespace HideAndSeekMonster
                         break;
                     case MsgVoteStart:
                         if (!SenderIsMaster(sender) || OutsideLevels()) return;
-                        OnVoteStart((string[])data[2], (float)data[3]);
+                        OnVoteStart((string[])data[2], (float)data[3], data.Length > 4 ? (string)data[4] : "");
                         break;
                     case MsgVote:
                         if (IsHost && (int)data[2] == VoteSkip) HostOnSkip(sender, (int)data[3] != 0);
@@ -1131,7 +1123,6 @@ namespace HideAndSeekMonster
                         break;
                     case MsgOwner:
                         if (!SenderIsMaster(sender)) return;
-                        if (data.Length > 5 && data[5] is bool sw && sw) _startWeaponViews.Add((int)data[2]);
                         OnOwner((int)data[2], (int)data[3], data.Length > 4 && data[4] is bool eqp && eqp);
                         break;
                     case MsgSelfTest:
@@ -1190,9 +1181,12 @@ namespace HideAndSeekMonster
             if (alive.Count == 0) return;
 
             PlayerAvatar seeker = _selectedViewId >= 0 ? alive.FirstOrDefault(p => p.photonView.ViewID == _selectedViewId) : null;
+            if (seeker == null && Plugin.TurnOrder.Value && !SelfTestRunning) seeker = NextSeekerInLine(alive);
             // In test mode "random" means: you are the monster.
             if (seeker == null && test) seeker = alive.FirstOrDefault(p => p.isLocal);
             if (seeker == null) seeker = alive[Random.Range(0, alive.Count)];
+
+            _lastSeekerActor = ActorOf(seeker);
 
             string monster = _selectedMonster;
             var catalog = MonsterCatalog.Entries;
@@ -1275,7 +1269,7 @@ namespace HideAndSeekMonster
             _hostEndSent = false;
             _freeItemTaken = false; _startWeaponTaken = false; _freePickOpen = false;
             _hostFreeItemGiven.Clear(); _hostStartWeaponGiven.Clear();
-            _startWeaponViews.Clear(); _startWeaponObjects.Clear();
+            _gunActors.Clear();
             Later(1f, () => { if (CanPickFreeItem) Banner(L.FreeItemPress, new Color(0.4f, 0.7f, 1f), 4f); });
             _phaseEndTime = Time.time + hide;
             _pickEndAt = 0f;
@@ -1422,7 +1416,7 @@ namespace HideAndSeekMonster
                     GUI.color = new Color(1f, 0.6f, 0.5f);
                     ShadowLabel(new Rect(0, sh * 0.44f, sw, 60 * u), _monsterName, _hudStyle);
                     GUI.color = Color.white;
-                    ShadowLabel(new Rect(0, sh * 0.5f, sw, 80 * u), L.WaitForHiders(secs), _bigStyle);
+                    ShadowLabel(new Rect(0, sh * 0.5f, sw, 80 * u), Picking ? L.WaitForPick : L.WaitForHiders(secs), _bigStyle);
                     if (_roundSeekerChooses && !_choiceOpen)
                     {
                         GUI.color = new Color(1f, 0.8f, 0.6f);
@@ -1440,7 +1434,7 @@ namespace HideAndSeekMonster
                 else if (Phase == Phase.Hiding)
                 {
                     GUI.color = new Color(1f, 0.85f, 0.2f);
-                    ShadowLabel(new Rect(0, sh * 0.15f, sw, 80 * u), L.HideNow(NameOf(Seeker), _roundClassic ? L.TheHunter : _monsterName, secs), _bigStyle);
+                    ShadowLabel(new Rect(0, sh * 0.15f, sw, 80 * u), Picking ? L.InTruck(NameOf(Seeker), _roundClassic ? L.TheHunter : _monsterName) : L.HideNow(NameOf(Seeker), _roundClassic ? L.TheHunter : _monsterName, secs), _bigStyle);
                     if (_monster != null)
                     {
                         GUI.color = Abilities.UnityColor(_monster.Ability);

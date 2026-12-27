@@ -10,7 +10,7 @@ damit Updates funktionieren), Anzeige-Name „R.E.P.O. Hide 'n Seek“.
 - Mittester: SongoCat, MadKitKat, Looley18, Stewberryicetea (Special thanks).
 
 ## Stand (Übergabe aus der Cloud-Sitzung)
-- **Live auf Thunderstore:** 2.1.0. **Aktuelle Beta:** 2.1.14 (`test-builds/HideAndSeekMonster-2.1.14-beta.zip`).
+- **Live auf Thunderstore:** 2.1.0. **Aktuelle Beta:** 2.1.15 (`test-builds/HideAndSeekMonster-2.1.15-beta.zip`).
 - Die Betas seit 2.1.1 sind durch den automatischen Selbsttest gelaufen (solo + zwei Fenster), aber noch **nicht von
   Menschen in einer echten Runde** getestet. Testliste (Artifact mit Häkchen, Napguin hat Zugriff):
   https://claude.ai/artifact/B69boJr4k9tDXrm5nc6wkk
@@ -65,7 +65,8 @@ dotnet build -c Release
   `data[0]` = Nachrichtentyp, Argumente ab `data[2]`), Host-Logik, Punkte, IMGUI, Eingaben.
 - `PickPhase.cs` – Item-Zeit am Rundenstart (60 s, J = fertig/überspringen). `ItemRules.cs` – Item-Rollen nach der
   Item-Galerie (`RoleOf`: Hiders/Hunter/Both), Picker (Taste I), Waffenverbot, Greifverbot des Jägers (Defibro, Walkies).
-  `Trackers.cs` – Fallen-Scanner / Jäger-Radar (weiße Umrisse durch Wände).
+  `TruckGate.cs` – Truck-Tür zu in der Item-Zeit, Gegner-Sperre, Heilen/Wiederbeleben nach der Runde, Reihum-Reihenfolge,
+  Monster-Lautstärke. `Trackers.cs` – Fallen-Scanner / Jäger-Radar (weiße Umrisse durch Wände).
   `ItemListsSync.cs` – Host schickt Picker-Listen als Fallback. `ClassicMode.cs` – Classic-Modus, Item-Besitz,
   zurückgeben/verbraucht (`_ownedSeenMap`), Auto-Inventar (`EquipWhenReady`), Batterie-Patches.
 - `AfterRound.cs` + `NextRound.cs` – nach der Runde: Wiederbeleben, 60 s Verstecke anschauen (Hider markiert,
@@ -82,6 +83,7 @@ dotnet build -c Release
   `Showcase.cs` (Monster Showcase + How To Play), `Lang.cs` (DE/EN-Texte), `UiUtil.cs` (nur vertikales Scrollen,
   Welt→GUI mit Letterbox).
 - `SelfTest.cs` – automatischer Selbsttest (Solo-Spiel aus dem Hauptmenü, Checks, Screenshots, Spiel beenden).
+  `SelfTestTruck.cs` – Truck-Tür, Gegner-Sperre, Swarm-Zeit, Menü-Maus, Lautstärke (Teil von `rules`).
   `SelfTestRules.cs` – Regeln der How-To-Play-Seiten (kurz: `--hns-selftest rules`). `SelfTestMp2.cs` – Mitspieler als Monster / Classic-Jäger (`-Test host2`). `SelfTestMp.cs` – Zwei-Spieler-Selbsttest (Host = Monster steuert, Hider-Fenster führt Befehle aus).
 - Belegte Nachrichtentypen: 1–34 (u. a. 30 Inspect, 31 Pick, 32 ItemLists, 33 Revived, 34 SelfTest). Neue ab 35.
 
@@ -102,8 +104,7 @@ dotnet build -c Release
 - Selbsttests müssen die Sache wirklich tun (benutzen, klicken, Blick geradeaus) und bei 0 geprüften Fällen FAIL
   melden – mehrere frühere „OK“ waren wertlos, weil sie nur simuliert oder gar nichts geprüft haben.
 
-- Energie-Regel (Regelseite, von Napguin bestätigt): Nahkampf unendlich, **Startwaffe des Classic-Jägers
-  unendlich (auch Guns)**, andere Guns begrenzte Munition ohne Nachladen
+- Energie-Regel (Regelseite, von Napguin bestätigt): Nahkampf unendlich, alle Guns begrenzte Munition ohne Nachladen
   (auch Tranq/Pulse, keine 2-Schuss-Regel mehr), Stäbe/Drohnen usw. normale Batterie (`KeepsEnergy`); Rundenstart lädt alles auf.
 
 - Beim Rangeln halten zwei Spieler dieselbe Gun – wer schießt, steht in `ItemToggle.playerTogglePhotonID` (`ShooterOf`).
@@ -111,7 +112,9 @@ dotnet build -c Release
 
 ## Offene Fragen / Ideen
 - Entschieden von Napguin (weicht von den How-To-Play-Seiten ab): Überlebende bekommen „Anzahl Hider“ Punkte statt 3; der
-  Jäger darf die Karte weiterhin nicht benutzen; der Classic-Jäger darf mit einer Gun starten.
+  Jäger darf die Karte weiterhin nicht benutzen.
+- Startwaffe im Classic seit 2.1.15 (Flyguys Liste): erst Item, dann Bratpfanne/Schwert, mit Gun auch Prodzap – ersetzt
+  „Startwaffe nach Wahl, auch Guns, unendlich“.
 - Nexus Mods: ZIP ohne Thunderstore-Dateien (nur `BepInEx/plugins/HideAndSeekMonster/…dll`), Beschreibung als BBCode –
   angeboten, noch nicht gemacht.
 - Ko-fi-Link für die READMEs fehlt noch.

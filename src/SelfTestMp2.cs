@@ -9,7 +9,7 @@ namespace HideAndSeekMonster
     /// <summary>
     /// Second two-player self test ("--hns-selftest host2" + "client", tools/selftest-mp.ps1 -Test host2): the OTHER
     /// player is the hunter and the host hides. Round 1: the other player as Bowtie (body, camera, tornado, attack on
-    /// the host, points). Round 2: Classic – start weapon infinite, second gun limited, a shot that hits, normal shots for the
+    /// the host, points). Round 2: Classic – item first, then the start weapon (Prodzap with a gun, infinite), gun limited, a shot that hits, normal shots for the
     /// hider's tranq, hiders can't fire the hunter's gun. Shots go over the network (item toggle, like pressing E).
     /// </summary>
     public partial class HideAndSeekManager
@@ -94,7 +94,7 @@ namespace HideAndSeekMonster
                     yield return new WaitForSeconds(2f);
                     var pv = _stLastOwned >= 0 ? PhotonView.Find(_stLastOwned) : null;
                     var eq = pv != null ? EqOf(pv.gameObject) : null;
-                    RepCheck("cl-startweapon", eq != null && eq.IsEquipped() && _startWeaponViews.Contains(_stLastOwned), $"'{ItemLabel(arg)}' in the inventory {eq != null && eq.IsEquipped()}, known as start weapon {_startWeaponViews.Contains(_stLastOwned)}");
+                    RepCheck("cl-startweapon", eq != null && eq.IsEquipped(), $"start weapon '{ItemLabel(arg)}' in the inventory {eq != null && eq.IsEquipped()}");
                     break;
                 }
                 case "fire": // "view;shots;pause"
@@ -190,14 +190,16 @@ namespace HideAndSeekMonster
             yield return WaitUntil(() => RoundActive && Phase == Phase.Hiding, 10f);
             _stHoldRound = true;
             if (!Check("mp2-classic", RoundActive && ClassicActive && Seeker == other && _monster == null, $"classic round, hunter: {NameOf(Seeker)}")) yield break;
-            const string shotgun = "Item Gun Shotgun", handgun = "Item Gun Handgun";
+            const string shotgun = "Item Gun Shotgun", handgun = "Item Gun Handgun", baton = "Item Melee Stun Baton";
             string tranq = FreeItemList().FirstOrDefault(k => ItemLabel(k).ToLowerInvariant().Contains("tranq"));
-            yield return StCmd("startweapon", shotgun);
+            yield return StCmd("freeitem", shotgun);
+            _hostFreeItemGiven.Clear();
             yield return StCmd("freeitem", handgun);
+            yield return StCmd("startweapon", baton);
             HostGiveFreeItem(LocalActor, tranq);
             yield return new WaitForSeconds(2.5f);
-            bool haveShot = OwnedBy(shotgun, otherActor, out int shotView), haveGun = OwnedBy(handgun, otherActor, out int gunView), haveTranq = OwnedBy(tranq, LocalActor, out int tranqView);
-            if (!Check("mp2-weapons", haveShot && haveGun && haveTranq, $"hunter: shotgun {haveShot}, gun {haveGun}; hider: tranq {haveTranq}")) yield break;
+            bool haveShot = OwnedBy(shotgun, otherActor, out int shotView), haveGun = OwnedBy(handgun, otherActor, out int gunView), haveTranq = OwnedBy(tranq, LocalActor, out int tranqView), haveBaton = OwnedBy(baton, otherActor, out int batonView);
+            if (!Check("mp2-weapons", haveShot && haveGun && haveTranq && haveBaton, $"hunter: shotgun {haveShot}, gun {haveGun}, start weapon Prodzap {haveBaton}; hider: tranq {haveTranq}")) yield break;
             yield return StMpToHunt();
             yield return StCmd("skiphide");
             _phaseEndTime = Time.time + 250f;
@@ -220,13 +222,11 @@ namespace HideAndSeekMonster
             Check("mp2-hit", StShots == s0 + 1 && (GameHealth(me) < hpBefore || !IsAlive(me)), $"hunter's shotgun fired {StShots - s0}x at the hider: {hpBefore} → {GameHealth(me)} HP, alive {IsAlive(me)}");
             if (!IsAlive(me)) yield return StHostRevive(me);
 
-            // start weapon: more shots than its magazine (5)
-            StPlaceGun(shot, _stPos + Vector3.up * 1.5f + _stFwd * 2f, Vector3.up);
-            yield return new WaitForSeconds(0.5f);
-            s0 = StShots;
-            yield return StCmd("fire", $"{shotView};12;1.6", 40f);
-            float left = shot.GetComponentInChildren<ItemBattery>().batteryLife;
-            Check("mp2-startweapon", StShots - s0 >= 9 && left > 99f, $"start weapon shotgun: {StShots - s0} shots (normal magazine 5), battery {left:0} %");
+            // start weapon: never wears out
+            var batonBat = PhotonView.Find(batonView).GetComponentInChildren<ItemBattery>();
+            batonBat.RemoveFullBar(1);
+            yield return new WaitForSeconds(0.3f);
+            Check("mp2-startweapon", batonBat.batteryLife > 99f, $"start weapon Prodzap keeps its energy: {batonBat.batteryLife:0} %");
 
             // second gun: limited
             var gun2 = PhotonView.Find(gunView);
@@ -235,7 +235,7 @@ namespace HideAndSeekMonster
             yield return new WaitForSeconds(0.5f);
             s0 = StShots;
             yield return StCmd("fire", $"{gunView};24;0.7", 40f);
-            left = gun2.GetComponentInChildren<ItemBattery>().batteryLife;
+            float left = gun2.GetComponentInChildren<ItemBattery>().batteryLife;
             Check("mp2-secondgun", StShots - s0 >= 5 && StShots - s0 <= 17 && left < 1f, $"second gun: {StShots - s0} shots, then empty ({left:0} %)");
 
             // the hider with the hunter's shotgun: nothing happens; with the tranq: normal shots

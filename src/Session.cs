@@ -40,6 +40,7 @@ namespace HideAndSeekMonster
             MapChanging = false;
             _stash.Clear();
             _nextSeekerKey = null;
+            _lastSeekerActor = int.MinValue;
             _selectedViewId = -1;
             CancelAfterRound();
             Plugin.Log.LogInfo("[Session] new lobby – scores and item owners reset");

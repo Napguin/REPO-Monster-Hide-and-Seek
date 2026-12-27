@@ -211,6 +211,7 @@ namespace HideAndSeekMonster
                 laserRoot.SetParent(transform, true);
                 laserRoot.gameObject.SetActive(true);
                 _gameLaser = laser;
+                HideAndSeekManager.QuietSounds(laser);
                 // Remember where the laser sits on the monster: jumping/physics must never move it permanently.
                 _laserRoot = laserRoot;
                 _laserLocalPos = laserRoot.localPosition;
@@ -870,6 +871,7 @@ namespace HideAndSeekMonster
         // (the Spewer's puke sound is very long).
         private const float MaxSoundSeconds = 2.5f;
         private AudioSource _lastSource;
+        internal float LastVolume; // self test
         private Coroutine _soundCap;
 
         private void CapSound(AudioSource src)
@@ -895,6 +897,7 @@ namespace HideAndSeekMonster
 
         private void PlaySound(List<Sound> sounds, List<AudioClip> clips, float volume)
         {
+            volume *= HideAndSeekManager.MonsterVolume;
             Vector3 pos = transform.position + Vector3.up * Mathf.Min(BodyHeight, 2.5f) * 0.7f;
             if (sounds != null && sounds.Count > 0)
             {
@@ -902,7 +905,7 @@ namespace HideAndSeekMonster
                 try
                 {
                     var src = snd.Play(pos, volume, 1f, 1f, 1f);
-                    if (src != null) { CapSound(src); LastSoundInfo = "game sound: " + (src.clip != null ? src.clip.name : "?"); return; }
+                    if (src != null) { LastVolume = src.volume; CapSound(src); LastSoundInfo = "game sound: " + (src.clip != null ? src.clip.name : "?"); return; }
                     LastSoundInfo = "game sound returned no source";
                 }
                 catch (System.Exception ex) { LastSoundInfo = "game sound failed: " + ex.Message; }
@@ -919,7 +922,7 @@ namespace HideAndSeekMonster
             _audio.Stop();
             _audio.pitch = Random.Range(0.9f, 1.05f);
             _audio.clip = clip;
-            _audio.volume = volume;
+            _audio.volume = LastVolume = volume;
             _audio.Play();
             CapSound(_audio);
         }

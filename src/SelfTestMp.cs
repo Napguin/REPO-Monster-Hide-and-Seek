@@ -330,6 +330,21 @@ namespace HideAndSeekMonster
             yield return WaitUntil(() => Inspecting, 10f);
             yield return new WaitForSeconds(3f);
             enemiesMax[0] = Mathf.Max(enemiesMax[0], EnemiesActive());
+            if (mapVote == 0)
+            {
+                // hurt and killed while everyone looks at the hiding spots: healed / revived by itself
+                var h = StOther();
+                Send(MsgDamage, h.photonView.ViewID, 40, 60);
+                yield return WaitUntil(() => GameHealth(h) < 100, 3f);
+                int hurt = GameHealth(h);
+                yield return WaitUntil(() => GameHealth(h) >= 100, 5f);
+                int healed = GameHealth(h);
+                Send(MsgKill, h.photonView.ViewID);
+                yield return WaitUntil(() => !IsAlive(h), 5f);
+                bool died = !IsAlive(h);
+                yield return WaitUntil(() => IsAlive(h) && GameHealth(h) >= 100, 15f);
+                Check("ar-heal", hurt < 100 && healed >= 100 && died && IsAlive(h) && GameHealth(h) >= 100, $"after the round: {hurt} → {healed} HP; killed {died}, alive again {IsAlive(h)} with {GameHealth(h)} HP; time left {_inspectEndAt - Time.time:0} s");
+            }
             Send(MsgVote, VoteSkip, 1);
             yield return StCmd("vote", $"{VoteSkip};1");
             yield return WaitUntil(() => _voteOpen, 20f);
