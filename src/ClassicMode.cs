@@ -70,7 +70,7 @@ namespace HideAndSeekMonster
         }
 
         /// <summary>
-        /// Any weapon (gun, melee, launcher) during a round: its energy / durability never runs out – for the hunter and the
+        /// Any weapon (gun, melee, cart cannon) during a round: its energy / durability never runs out – for the hunter and the
         /// hiders. The hiders' tranq / pulse pistols are still limited to their shots per round (ItemRules).
         /// </summary>
         internal static bool IsRoundWeapon(Component c)
@@ -78,8 +78,13 @@ namespace HideAndSeekMonster
             var mgr = Instance;
             if (mgr == null || !mgr.RoundActive || c == null) return false;
             var it = ItemOf(c);
-            return it != null && (it.itemType == SemiFunc.itemType.gun || it.itemType == SemiFunc.itemType.melee || it.itemType == SemiFunc.itemType.launcher);
+            return IsEnergyWeapon(it);
         }
+
+        /// <summary>Guns, melee weapons, cart cannons. Not the staffs ("launcher" since game 0.5.4): they are shared
+        /// equipment and use up their battery as usual.</summary>
+        private static bool IsEnergyWeapon(Item it) =>
+            it != null && (it.itemType == SemiFunc.itemType.gun || it.itemType == SemiFunc.itemType.melee || IsCartCannon(it));
 
         /// <summary>The hunter's weapons (held by the hunter or handed out to them): unlimited energy during a round.</summary>
         internal static bool IsSeekerWeapon(Component c)
@@ -87,7 +92,7 @@ namespace HideAndSeekMonster
             var mgr = Instance;
             if (mgr == null || !mgr.RoundActive || mgr.Seeker == null || c == null) return false;
             var it = ItemOf(c);
-            if (it == null || !(it.itemType == SemiFunc.itemType.gun || it.itemType == SemiFunc.itemType.melee || it.itemType == SemiFunc.itemType.launcher)) return false;
+            if (!IsEnergyWeapon(it)) return false;
             if (HolderOf(c) == mgr.Seeker) return true;
             int owner = OwnerOf(c);
             return owner >= 0 && owner == mgr.SeekerActor;
@@ -222,6 +227,7 @@ namespace HideAndSeekMonster
             var lg = LevelGenerator.Instance;
             bool gen = lg != null && Compat.Get(lg, "Generated", false);
             if (lg != _mapLevelGen || (gen && !_mapWasGenerated)) { _mapNumber++; _mapLevelGen = lg; }
+            if (gen && !_mapWasGenerated) MapChanging = false; // the new map is there
             _mapWasGenerated = gen;
             return _mapNumber;
         }
@@ -232,7 +238,38 @@ namespace HideAndSeekMonster
             if (!IsHost || Time.time < _ownedScanAt || !InLevel()) return;
             _ownedScanAt = Time.time + 0.5f;
             foreach (var id in _itemOwner.Keys.ToList())
-                if (PhotonView.Find(id) != null) _ownedSeenMap[id] = map;
+            {
+                var pv = PhotonView.Find(id);
+                if (pv != null)
+                {
+                    _ownedSeenMap[id] = map;
+                    _ownedMissing.Remove(id);
+                    if (IsSpent(pv)) _ownedUsed.Add(id);
+                    continue;
+                }
+                // vanished while this map is still running: used up. Remembered right away – after a map change it would
+                // look like "left behind on the old map". (Two ticks in a row, so a map that unloads doesn't count.)
+                if (MapChanging || !UsedUp(id)) continue;
+                if (!_ownedMissing.Add(id)) _ownedUsed.Add(id);
+            }
+        }
+
+        private readonly HashSet<int> _ownedUsed = new HashSet<int>(), _ownedMissing = new HashSet<int>();
+
+        /// <summary>A used health pack doesn't disappear – the game leaves its empty shell lying around.</summary>
+        private static bool IsSpent(PhotonView pv)
+        {
+            var pack = pv.GetComponent<ItemHealthPack>();
+            return pack != null && Compat.Get<bool>(pack, "used");
+        }
+
+        private void ForgetOwned(int viewId)
+        {
+            _itemOwner.Remove(viewId);
+            _hostItemKey.Remove(viewId);
+            _ownedSeenMap.Remove(viewId);
+            _ownedUsed.Remove(viewId);
+            _ownedMissing.Remove(viewId);
         }
 
         /// <summary>Gone for good (used up on the current map)?</summary>
@@ -248,15 +285,19 @@ namespace HideAndSeekMonster
                 var pv = PhotonView.Find(kv.Key);
                 var owner = AvatarOfActor(kv.Value);
                 if (owner == null) continue; // owner left – keep it for later
+                if (pv != null && IsSpent(pv))
+                {
+                    Plugin.Log.LogInfo($"[Items] '{pv.name}' was used up – the empty shell stays where it is");
+                    ForgetOwned(kv.Key);
+                    continue;
+                }
                 if (pv == null)
                 {
-                    // gone: used-up things (health pack eaten, upgrade used) were already forgotten by HostOwnedItemsTick,
-                    // so whatever is still remembered here was left behind on the old map – it comes back.
-                    bool usedUp = UsedUp(kv.Key);
-                    _itemOwner.Remove(kv.Key);
-                    _ownedSeenMap.Remove(kv.Key);
-                    if (!_hostItemKey.TryGetValue(kv.Key, out string key)) continue;
-                    _hostItemKey.Remove(kv.Key);
+                    // gone: used up (upgrade, defibrillator …) stays gone, left behind on the old map comes back
+                    bool usedUp = _ownedUsed.Contains(kv.Key) || UsedUp(kv.Key);
+                    bool known = _hostItemKey.TryGetValue(kv.Key, out string key);
+                    ForgetOwned(kv.Key);
+                    if (!known) continue;
                     var sm = StatsManager.instance;
                     if (sm == null || sm.itemDictionary == null || !sm.itemDictionary.TryGetValue(key, out var it) || it?.prefab == null) continue;
                     if (usedUp && !ComesBackWhenGone(it)) { Plugin.Log.LogInfo($"[Items] '{key}' was used up – it doesn't come back"); continue; }

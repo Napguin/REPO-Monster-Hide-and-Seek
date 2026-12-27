@@ -63,7 +63,7 @@ namespace HideAndSeekMonster
             var mgr = HideAndSeekManager.Instance;
             if (mgr == null || !mgr.RoundActive || _player == null || _player != mgr.Seeker) return true;
             if (!mgr.IsOwnTornadoThing(__instance)) return true;
-            Plugin.Log.LogInfo($"[Tornado] '{__instance.name}' would hit the monster itself – ignored");
+            Plugin.Log.LogInfo($"[Tornado] '{__instance.GetComponentInParent<UnityEngine.Rigidbody>().name}' would hit the monster itself – ignored");
             return false;
         }
     }

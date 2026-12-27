@@ -304,14 +304,15 @@ namespace HideAndSeekMonster
         }
 
         /// <summary>Third-person camera height (relative to the player's eyes) for a monster of height h. Small monsters
-        /// (under 1.2 m) get a camera at "monster height + 0.6 m" above the floor – from the usual height they sat at
+        /// (under 1.2 m) get a camera at "monster height + 0.6 m" above the floor, medium ones a slightly lower one – they sat at
         /// the bottom edge of the picture, half behind the hotbar.</summary>
         private float CameraHeightFor(float h)
         {
-            if (h >= 1.2f) return Mathf.Clamp(h - 1.3f, 0.6f, 3f);
+            if (h >= 2.1f) return Mathf.Clamp(h - 1.3f, 0.6f, 3f);
+            if (h >= 1.2f) return Mathf.Lerp(0.3f, 0.8f, (h - 1.9f) / 0.2f); // Animal, Headman, Chef, Birthday Boy …
             var cam = GameRefs.MainCamera;
             float eye = cam != null && Seeker != null ? Mathf.Clamp(cam.transform.position.y - SeekerPosition().y, 0.5f, 2.5f) : 1.5f;
-            return Mathf.Min(0.6f, h + 0.6f - eye);
+            return Mathf.Min(0.3f, h + 0.6f - eye);
         }
 
         private void LocalSeekerTick()
@@ -1177,6 +1178,13 @@ namespace HideAndSeekMonster
         private void HostStartRound()
         {
             if (!IsHost || RoundActive || !InLevel()) return;
+            if (!LevelLoaded())
+            {
+                // a round in the loading screen: players aren't spawned yet, items and inventory don't work
+                Plugin.Log.LogInfo("[Round] not started – the level is still loading");
+                Banner(L.LevelLoading, new Color(1f, 0.8f, 0.3f), 2f);
+                return;
+            }
             bool test = (Plugin.TestMode.Value || SelfTestRunning) && !SelfTestRealRounds;
             var alive = AllPlayers().Where(IsAlive).ToList();
             if (alive.Count < 2 && SemiFunc.IsMultiplayer() && !test) return;

@@ -200,7 +200,6 @@ namespace HideAndSeekMonster
         private IEnumerator HostChangeMap(string levelId, float delay = 3f)
         {
             MapChanging = true; // owned items disappearing now are left behind, not used up
-            Later(60f, () => MapChanging = false);
             if (delay > 0f) yield return new WaitForSeconds(delay);
             if (RoundActive) { MapChanging = false; yield break; }
             PendingLevel = levelId;
@@ -216,6 +215,7 @@ namespace HideAndSeekMonster
             if (rm == null || !Compat.Call(rm, "ChangeLevel", false, false, RunManager.ChangeLevelType.RunLevel))
             {
                 PendingLevel = null;
+                MapChanging = false;
                 Plugin.Log.LogWarning("[AfterRound] could not change the level");
             }
         }

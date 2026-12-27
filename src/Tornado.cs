@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace HideAndSeekMonster
@@ -26,20 +27,30 @@ namespace HideAndSeekMonster
         }
 
         private float _tornadoScanAt, _tornadoPushAt;
-        private Vector3 _tornadoEndPos;
-        private float _tornadoEndAt = -99f;
+        private readonly Dictionary<Rigidbody, float> _tornadoFlung = new Dictionary<Rigidbody, float>(); // -> safe until
 
-        /// <summary>Whirled or just flung by the monster's own tornado (blades of valuables, traps …)? Then it must not
-        /// hurt / knock over the monster itself. Works on every PC (only the host knows the caught items).</summary>
+        /// <summary>An item / valuable the monster's own tornado whirls around or has just flung away? Its blades etc. must
+        /// not hurt the monster itself. Everything else near the tornado (traps, explosions, enemies) still does.</summary>
         internal bool IsOwnTornadoThing(Component c)
         {
-            if (c == null) return false;
-            var rb = c.GetComponentInParent<Rigidbody>();
-            Vector3 p = rb != null ? rb.worldCenterOfMass : c.transform.position;
-            if (rb != null && InAnyTornado(rb)) return true;
-            foreach (var t in _tornados)
-                if (FlatDistance(p, t.Pos) <= Abilities.TornadoCatchRange + 1.5f && p.y > t.Pos.y - 1.5f && p.y < t.Pos.y + 6f) return true;
-            return Time.time - _tornadoEndAt < 3f && Vector3.Distance(p, _tornadoEndPos) < 15f;
+            var rb = c != null ? c.GetComponentInParent<Rigidbody>() : null;
+            var o = rb != null ? rb.GetComponent<PhysGrabObject>() : null;
+            if (o == null || o.isEnemy || o.isPlayer || o.isCart) return false;
+            if (InAnyTornado(rb) || (_tornadoFlung.TryGetValue(rb, out float until) && Time.time < until)) return true;
+            // only the host knows what is caught: on other PCs the items inside the tornado count
+            return !IsHost && _tornados.Any(t => InsideTornado(rb, t));
+        }
+
+        private static bool InsideTornado(Rigidbody rb, Tornado t) =>
+            FlatDistance(rb.worldCenterOfMass, t.Pos) <= Abilities.TornadoCatchRange && Mathf.Abs(rb.worldCenterOfMass.y - t.Pos.y) < 5f;
+
+        /// <summary>The tornado ends: what it flings away stays harmless for the monster for a moment (every PC).</summary>
+        private void RememberFlung(Tornado t)
+        {
+            _tornadoFlung.Clear();
+            var things = IsHost ? t.Caught.Where(rb => rb != null)
+                : Object.FindObjectsOfType<PhysGrabObject>().Select(o => o.GetComponent<Rigidbody>()).Where(rb => rb != null && InsideTornado(rb, t));
+            foreach (var rb in things) _tornadoFlung[rb] = Time.time + 2f;
         }
 
         private void TornadoTick()
@@ -48,11 +59,10 @@ namespace HideAndSeekMonster
             {
                 var t = _tornados[i];
                 bool alive = t.Step(Time.deltaTime) && Phase == Phase.Hunting;
+                if (!alive) RememberFlung(t);
                 if (IsHost) { HostTornadoItems(t, alive); HostTornadoPlayers(t, alive); }
                 if (!alive)
                 {
-                    _tornadoEndPos = t.Pos;
-                    _tornadoEndAt = Time.time;
                     Effects.Shockwave(t.Pos + Vector3.up, 6f, t.Color, 0.5f);
                     t.Destroy();
                     _tornados.RemoveAt(i);

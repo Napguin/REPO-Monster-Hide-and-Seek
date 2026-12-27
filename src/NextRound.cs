@@ -132,15 +132,21 @@ namespace HideAndSeekMonster
 
         private float _levelReadySince;
 
+        /// <summary>The level is generated and the loading screen is gone (for all players – the game waits for them).</summary>
+        private static bool LevelLoaded()
+        {
+            var lg = LevelGenerator.Instance;
+            var gd = GameDirector.instance;
+            return lg != null && Compat.Get(lg, "Generated", true) && gd != null && gd.currentState == GameDirector.gameState.Main;
+        }
+
         /// <summary>The level is generated, the game is running (not loading) and that has been so for a few seconds
         /// (everyone has spawned in the truck of the new map).</summary>
         private bool LevelReady()
         {
             var lg = LevelGenerator.Instance;
-            var gd = GameDirector.instance;
-            bool ready = lg != null && Compat.Get(lg, "Generated", true)
-                         && (_levelAtMapChange == null || lg != _levelAtMapChange || Time.time > _nextRoundAt + 35f) // not the old map anymore (fallback after 35 s)
-                         && gd != null && gd.currentState == GameDirector.gameState.Main;
+            bool ready = LevelLoaded()
+                         && (_levelAtMapChange == null || lg != _levelAtMapChange || Time.time > _nextRoundAt + 35f); // not the old map anymore (fallback after 35 s)
             if (!ready) { _levelReadySince = 0f; return false; }
             if (_levelReadySince <= 0f) _levelReadySince = Time.time;
             return Time.time - _levelReadySince >= (_levelAtMapChange != null ? 6f : 0f);

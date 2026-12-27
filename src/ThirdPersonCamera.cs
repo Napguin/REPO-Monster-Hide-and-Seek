@@ -30,7 +30,7 @@ namespace HideAndSeekMonster
         private static readonly Dictionary<Camera, Vector3> Saved = new Dictionary<Camera, Vector3>();
         private static readonly HashSet<Camera> GameCams = new HashSet<Camera>();
         private static bool _hooked;
-        private static float _smoothedDist = 3.2f;
+        private static float _smoothedDist = 3.2f, _smoothedLow;
         private static int _offsetFrame = -1, _camsFrame = -1;
         private static Vector3 _offset;
         public static Vector3 LastOffset => _offset;
@@ -150,19 +150,46 @@ namespace HideAndSeekMonster
                 float down = NearestHit(camT.position, Vector3.down, -Height + 0.4f);
                 if (down < -Height + 0.4f) height = -Mathf.Max(0f, down - 0.4f);
             }
-            Vector3 pivot = camT.position + Vector3.up * height;
             Vector3 dir = -camT.forward;
             float want = Distance;
+            if (height < 0f)
+            {
+                // Low camera (small monsters): benches, boxes … behind the player block it easily. Then go up just as far
+                // as needed (at most to eye height) instead of moving in until the monster is out of the picture.
+                float bestFree = -1f, best = height;
+                for (int k = 0; k <= 4; k++)
+                {
+                    float h = height * (1f - k / 4f);
+                    float free = Mathf.Min(NearestHit(camT.position + Vector3.up * h, dir, want), NearestHit(camT.position, (Vector3.up * h + dir * want).normalized, want));
+                    if (free > bestFree + 0.2f) { bestFree = free; best = h; }
+                    if (free >= want * 0.9f) break;
+                }
+                _smoothedLow = Mathf.Lerp(Mathf.Min(_smoothedLow, 0f), best, 1f - Mathf.Exp(-6f * Time.deltaTime));
+                height = Mathf.Max(_smoothedLow, height);
+            }
+            else _smoothedLow = 0f;
+            Vector3 pivot = camT.position + Vector3.up * height;
 
             float hitDist = NearestHit(pivot, dir, want);
             float target = hitDist <= 0.01f ? 0f : Mathf.Max(0.3f, hitDist - 0.1f); // pressed against geometry: stay at the head
             _smoothedDist = target < _smoothedDist ? target : Mathf.Lerp(_smoothedDist, target, 1f - Mathf.Exp(-6f * Time.deltaTime));
 
             // If a wall forces the camera very close, lift it less so we don't end up inside the head.
-            return Vector3.up * height * Mathf.Clamp01(_smoothedDist / Mathf.Max(0.01f, want)) + dir * _smoothedDist;
+            // (A camera below the eyes – small monsters – stays low, otherwise they drop out of the picture.)
+            float lift = height < 0f ? height : height * Mathf.Clamp01(_smoothedDist / Mathf.Max(0.01f, want));
+            Vector3 offset = Vector3.up * lift + dir * _smoothedDist;
+            // That spot is lower than the line checked above (the height shrinks with the distance): check the way from
+            // the head to the final spot too, otherwise the camera could end up inside a wall that leans or has a ledge.
+            float len = offset.magnitude;
+            if (len > 0.01f)
+            {
+                float free = NearestHit(camT.position, offset / len, len + 0.1f);
+                if (free < len + 0.1f) offset *= Mathf.Max(0f, free - 0.1f) / len;
+            }
+            return offset;
         }
 
-        private static bool IsLevel(Collider c)
+        internal static bool IsLevel(Collider c)
         {
             if (c == null) return false;
             if (c.attachedRigidbody != null && !c.attachedRigidbody.isKinematic) return false; // props

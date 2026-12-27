@@ -25,6 +25,7 @@ namespace HideAndSeekMonster
         private int _stLastOwned = -1;
         private readonly HashSet<string> _stAcks = new HashSet<string>();
         private float _stLastCmdAt;
+        private bool _stLevelOk;
 
         private static string _stRole;
         /// <summary>"host" / "client" from the command line, null without.</summary>
@@ -122,6 +123,11 @@ namespace HideAndSeekMonster
                     RepCheck("it-inv", eq != null && eq.IsEquipped(), $"'{ItemLabel(arg)}' {(pv == null ? "never arrived" : eq != null && eq.IsEquipped() ? "jumped into the hider's inventory" : "is NOT in the inventory")}");
                     break;
                 }
+                case "hello":
+                    break;
+                case "pickdone":
+                    _freeItemTaken = true;
+                    break;
                 case "skiphide":
                     if (RoundActive && Phase == Phase.Hiding) { _pickEndAt = 0f; _phaseEndTime = Time.time; }
                     break;
@@ -136,31 +142,40 @@ namespace HideAndSeekMonster
                     yield return null;
                     RepCheck("cam-on", on, $"third person {ThirdPersonCamera.Working}, {parts} robot parts visible");
 
-                    // wall: stand 1 m in front of the nearest wall, looking away from it – the camera must stay in front of the wall
-                    Vector3 chest = PlayerController.instance.transform.position + Vector3.up * 1.2f;
-                    float best = 99f; Vector3 dir = Vector3.zero, hitPoint = Vector3.zero;
-                    for (int k = 0; k < 16; k++)
+                    // wall: back to the nearest real level wall, 1 m away – the wall must be inside the camera's normal
+                    // distance (else nothing is tested) and the camera must stay in front of it
+                    Vector3 chest = GameRefs.MainCamera.transform.position; // eye height: walls can lean
+                    float best = 99f; Vector3 normal = Vector3.zero, hitPoint = Vector3.zero;
+                    for (int k = 0; k < 32; k++)
+                        foreach (var h in Physics.RaycastAll(chest, Quaternion.Euler(0, k * 11.25f, 0) * Vector3.forward, 10f, ~0, QueryTriggerInteraction.Ignore))
+                            if (h.distance < best && Mathf.Abs(h.normal.y) < 0.2f && ThirdPersonCamera.IsLevel(h.collider)) { best = h.distance; normal = h.normal; hitPoint = h.point; }
+                    if (best > 90f) { Rep("FAIL", "cam-wall", "no wall within 10 m – could not be tested"); }
+                    else
                     {
-                        var d = Quaternion.Euler(0, k * 22.5f, 0) * Vector3.forward;
-                        if (Physics.Raycast(chest, d, out var h, 8f, ~0, QueryTriggerInteraction.Ignore) && h.collider.GetComponentInParent<PlayerAvatar>() == null && h.distance < best)
-                        { best = h.distance; dir = d; hitPoint = h.point; }
-                    }
-                    if (best < 99f)
-                    {
-                        Vector3 stand = hitPoint - dir * 1f; stand.y = PlayerController.instance.transform.position.y;
-                        TeleportLocal(stand);
-                        Compat.Call(Compat.Static("CameraAim", "Instance"), "SetPlayerAim", Quaternion.LookRotation(-dir), true);
-                        yield return new WaitForSeconds(1.5f);
+                        normal.y = 0; normal.Normalize();
+                        Vector3 stand = hitPoint + normal * 1f; stand.y = PlayerController.instance.transform.position.y + 0.1f;
+                        for (int k = 0; k < 10; k++)
+                        {
+                            if (k == 0) TeleportLocal(stand);
+                            Compat.Call(Compat.Static("CameraAim", "Instance"), "SetPlayerAim", Quaternion.LookRotation(normal), true);
+                            yield return new WaitForSeconds(0.2f);
+                        }
                         var cam = GameRefs.MainCamera;
                         var off = ThirdPersonCamera.LastOffset;
-                        float free = off.magnitude + 1f;
-                        if (cam != null && Physics.Raycast(cam.transform.position, off.normalized, out var wh, off.magnitude + 1f, ~0, QueryTriggerInteraction.Ignore)
-                            && wh.collider.GetComponentInParent<PlayerAvatar>() == null) free = wh.distance;
+                        float wall = 99f;
+                        string wallName = "-";
+                        foreach (var h in Physics.RaycastAll(cam.transform.position, -cam.transform.forward, 5f, ~0, QueryTriggerInteraction.Ignore))
+                            if (h.distance < wall && ThirdPersonCamera.IsLevel(h.collider)) { wall = h.distance; wallName = h.collider.name; }
+                        float back = Vector3.Dot(off, -cam.transform.forward);
+                        bool blocked = wall < ThirdPersonCamera.Distance; // otherwise the wall doesn't matter
+                        bool inside = Physics.OverlapSphere(cam.transform.position + off, 0.05f, ~0, QueryTriggerInteraction.Ignore).Any(ThirdPersonCamera.IsLevel);
+                        // nothing of the level between the head and the camera (the camera sits higher, walls can lean)
+                        bool clear = !Physics.RaycastAll(cam.transform.position, off.normalized, off.magnitude, ~0, QueryTriggerInteraction.Ignore).Any(h => ThirdPersonCamera.IsLevel(h.collider));
                         Shot("hider_wall");
                         yield return null;
-                        RepCheck("cam-wall", off.magnitude <= free + 0.05f, $"wall {best:0.0} m away: camera {off.magnitude:0.00} m back, free space {free:0.00} m");
+                        RepCheck("cam-wall", blocked && clear && !inside,
+                            $"wall '{wallName}' {wall:0.00} m behind the head, camera wants {ThirdPersonCamera.Distance:0.00} m and is {back:0.00} m back, free line of sight {clear}, inside geometry {inside}");
                     }
-                    else Rep("INFO", "cam-wall", "no wall within 8 m – not checked");
                     _debugOverlay = true;
 
                     _hiderThirdPerson = false;
@@ -191,6 +206,17 @@ namespace HideAndSeekMonster
                 case "unequip":
                     try { Inventory.instance?.ForceUnequip(); } catch { /* empty */ }
                     yield return new WaitForSeconds(1.5f);
+                    break;
+                case "equip":
+                {
+                    var pv = PhotonView.Find(int.Parse(arg));
+                    if (pv != null) yield return EquipNow(EqOf(pv.gameObject));
+                    yield return new WaitForSeconds(1.5f);
+                    Rep("INFO", "equip", $"'{(pv != null ? pv.name : "-")}' in the inventory {(pv != null && EqOf(pv.gameObject) != null && EqOf(pv.gameObject).IsEquipped())}");
+                    break;
+                }
+                case "camend":
+                    RepCheck("cam-end", !RoundActive && !ThirdPersonCamera.Active && _ownBodyModes.Count == 0, $"round over: third person {ThirdPersonCamera.Active}, robot parts visible {_ownBodyModes.Count}");
                     break;
                 case "vote":
                 {
@@ -236,6 +262,7 @@ namespace HideAndSeekMonster
         private IEnumerator StMpToHunt()
         {
             _freeItemTaken = true;
+            yield return StCmd("pickdone");
             yield return WaitUntil(() => !Picking, 30f);
             Send(MsgDebug, DbgSkipHide, Vector3.zero);
             yield return WaitUntil(() => RoundActive && Phase == Phase.Hunting, 5f);
@@ -267,6 +294,21 @@ namespace HideAndSeekMonster
             yield return WaitUntil(() => IsAlive(h), 8f);
             yield return new WaitForSeconds(2f); // RecordEliminations + the message
             Info("mp-revive", $"hider alive again on the host: {IsAlive(h)}");
+        }
+
+        /// <summary>The hider really uses a health pack (hurt first, then the item's own toggle – like pressing E).</summary>
+        private IEnumerator StUsePack(PlayerAvatar h, int view, string id)
+        {
+            var pv = PhotonView.Find(view);
+            HostDamage(h, 40, "self test");
+            yield return new WaitForSeconds(1.5f);
+            int before = GameHealth(h);
+            var toggle = pv != null ? pv.GetComponent<ItemToggle>() : null;
+            if (toggle != null) toggle.ToggleItem(true, h.photonView.ViewID);
+            yield return new WaitForSeconds(2.5f);
+            pv = PhotonView.Find(view);
+            Check(id, toggle != null && GameHealth(h) > before && (pv == null || IsSpent(pv)),
+                $"health pack really used: {before} -> {GameHealth(h)} HP, object afterwards: {(pv == null ? "gone" : IsSpent(pv) ? "empty shell" : "still full")}");
         }
 
         private int EnemiesActive()
@@ -304,7 +346,7 @@ namespace HideAndSeekMonster
             var mode = Plugin.Mode.Value;
             Plugin.Mode.Value = GameMode.Monster;
             yield return StStep("mp-lobby", StMpLobby());
-            if (InLevel() && StOther() != null)
+            if (_stLevelOk && StOther() != null)
             {
                 yield return StStep("mp-rounds", StMpRounds());
             }
@@ -326,16 +368,29 @@ namespace HideAndSeekMonster
             SemiFunc.MenuActionHostGame();
             _stSave = Compat.Get<string>(StatsManager.instance, "saveFileCurrent");
             yield return WaitUntil(() => SafeBool(SemiFunc.RunIsLobbyMenu), 120f);
-            Plugin.Log.LogInfo("[SelfTest] host: in the lobby – waiting for the hider window");
+            // tools/selftest-mp.ps1 starts the hider window at this line: only when the room really exists, otherwise it
+            // tries the lobby of the previous run
+            yield return WaitUntil(() => PhotonNetwork.InRoom, 60f);
+            yield return new WaitForSeconds(2f);
+            Plugin.Log.LogInfo($"[SelfTest] host: lobby is open ({PhotonNetwork.InRoom}) – waiting for the hider window");
             yield return WaitUntil(() => AllPlayers().Count >= 2, 300f);
             if (!Check("mp-join", AllPlayers().Count >= 2, $"{AllPlayers().Count} players in the lobby")) yield break;
-            yield return new WaitForSeconds(8f);
+            yield return new WaitForSeconds(5f);
+            yield return StCmd("hello", "", 60f); // the hider window has finished joining
+            if (!Check("mp-hello", _stAcks.Contains("hello|"), "the hider window answers in the lobby")) yield break;
+            yield return new WaitForSeconds(3f);
+            // the lobby doesn't take a start while a player is still joining – and must not take one now either
+            HostStartRound();
+            Check("mp-no-lobby-round", !RoundActive, "no round can be started in the lobby");
             var lobby = Object.FindObjectOfType<MenuPageLobby>();
             Compat.Call(lobby, "ButtonStart");
-            yield return WaitUntil(() => SafeBool(() => InLevel() && LevelGenerator.Instance != null && LevelGenerator.Instance.Generated
-                                                         && GameDirector.instance != null && GameDirector.instance.currentState == GameDirector.gameState.Main), 240f);
+            // while it loads: a round must not start
+            yield return WaitUntil(() => InLevel() && !LevelLoaded(), 60f);
+            HostStartRound();
+            Check("mp-loading", InLevel() && !RoundActive, $"start refused while the level is loading (loaded {LevelLoaded()})");
+            yield return WaitUntil(() => InLevel() && LevelLoaded(), 150f);
             yield return new WaitForSeconds(8f);
-            Check("mp-level", InLevel() && AllPlayers().Count >= 2, $"level '{SafeStr(() => RunManager.instance.levelCurrent.name)}' with {AllPlayers().Count} players");
+            _stLevelOk = Check("mp-level", InLevel() && LevelLoaded() && AllPlayers().Count >= 2, $"loaded {LevelLoaded()}, state '{SafeStr(() => LevelGenerator.Instance.State.ToString())}', level '{SafeStr(() => RunManager.instance.levelCurrent.name)}' with {AllPlayers().Count} players");
             Shot("mp_00_level");
         }
 
@@ -347,8 +402,11 @@ namespace HideAndSeekMonster
             _freeItemList = null;
             var hiderItems = FreeItemList();
             string hp = hiderItems.FirstOrDefault(k => ItemLabel(k).ToLowerInvariant().Contains("health") && PrefabHasEquip(ItemOf(k)));
+            string hp2 = hiderItems.FirstOrDefault(k => k != hp && ItemLabel(k).ToLowerInvariant().Contains("health") && PrefabHasEquip(ItemOf(k)));
+            string defib = StatsManager.instance.itemDictionary.Where(kv => Usable(kv.Value) && IsDefibrillator(kv.Value)).Select(kv => kv.Key).FirstOrDefault();
             string tranq = hiderItems.FirstOrDefault(k => ItemLabel(k).ToLowerInvariant().Contains("tranq"));
-            Info("mp-items", $"health pack '{hp}', tranq '{tranq}'");
+            Info("mp-items", $"health packs '{hp}' / '{hp2}', tranq '{tranq}', defibrillator '{defib}'");
+            if (!Check("mp-items", hp != null && hp2 != null && tranq != null && defib != null, "all test items found")) yield break;
             var enemiesMax = new int[1];
 
             // ================= round 1: free item, hider camera, attack, revive, points =================
@@ -369,7 +427,8 @@ namespace HideAndSeekMonster
 
             // the hider uses both up: out of the inventory, gone on this map
             yield return StCmd("unequip");
-            if (hp != null && OwnedBy(hp, hiderActor, out int hpView)) PhotonNetwork.Destroy(PhotonView.Find(hpView).gameObject);
+            _phaseEndTime = Time.time + 280f; // enough time for all checks (RoundTime may be short)
+            if (OwnedBy(hp, hiderActor, out int hpView)) yield return StUsePack(hider, hpView, "it-use");
             if (tranq != null && OwnedBy(tranq, hiderActor, out int tqView)) PhotonNetwork.Destroy(PhotonView.Find(tqView).gameObject);
             yield return new WaitForSeconds(1.5f);
 
@@ -381,13 +440,23 @@ namespace HideAndSeekMonster
             Shot("mp_01_hider_dead");
             if (dead1) yield return StCmd("camauto");
             yield return new WaitForSeconds(1f);
-            yield return StHostRevive(hider);
+            // the real defibrillator next to the head: it revives by itself
+            int deadHits = attacks.Count(a => a == "ok");
+            var head = Compat.Get<Component>(hider, "playerDeathHead");
+            if (head != null) SpawnPrefabAt(ItemLabel(defib), ItemOf(defib).prefab, head.transform.position + Vector3.up * 0.8f + Seeker.transform.right * 0.6f, true);
+            yield return WaitUntil(() => IsAlive(hider), 40f);
+            yield return new WaitForSeconds(3f);
+            Check("rv-defib", IsAlive(hider), $"the real defibrillator revived the hider ({GameHealth(hider)} HP)");
+            if (!IsAlive(hider)) yield return StHostRevive(hider);
             yield return StCmd("revive");
             yield return StCmd("revmsg");
             // second death + revive: the monster still gets only 1 point for this hider
             attacks.Clear();
+            int hpRevived = GameHealth(hider);
             yield return StKillHider(hider, attacks);
             bool dead2 = !IsAlive(hider);
+            int hits = attacks.Count(a => a == "ok"), wantHits = Mathf.CeilToInt(hpRevived / (float)Plugin.AttackDamage.Value);
+            Check("rv-hp", dead2 && hits == wantHits, $"revived hider with {hpRevived} HP died after {hits} hits of {Plugin.AttackDamage.Value} (expected {wantHits}; first death {deadHits})");
             yield return new WaitForSeconds(1f);
             yield return StHostRevive(hider);
             yield return StCmd("revive");
@@ -398,6 +467,7 @@ namespace HideAndSeekMonster
             _phaseEndTime = Time.time;
             yield return WaitUntil(() => !RoundActive, 10f);
             yield return new WaitForSeconds(2f);
+            yield return StCmd("camend");
             int hi = System.Array.IndexOf(_sbNames, hiderName), si = System.Array.IndexOf(_sbNames, NameOf(GameRefs.LocalAvatar));
             int hPts = hi >= 0 ? _sbRound[hi] : -1, sPts = si >= 0 ? _sbRound[si] : -1;
             Check("rv-score", hPts == 1, $"revived hider survived: +{hPts} (survivor points with 1 hider = 1, dead = 0)");
@@ -414,11 +484,17 @@ namespace HideAndSeekMonster
             yield return new WaitForSeconds(2f);
             Check("it-used", hp == null || !OwnedBy(hp, hiderActor, out _), $"used-up '{hp}' did not come back on the same map");
             Check("it-weapon", tranq == null || OwnedBy(tranq, hiderActor, out _), $"used weapon '{tranq}' came back to the hider");
-            if (hp != null) yield return StCmd("freeitem", hp); // a new health pack – stays unused
+            yield return StCmd("freeitem", hp); // a new health pack – stays unused
+            _hostFreeItemGiven.Clear(); HostGiveFreeItem(hiderActor, hp2); // and one that gets used before the map change
+            yield return new WaitForSeconds(3f);
             yield return StMpToHunt();
             yield return StCmd("skiphide");
+            _phaseEndTime = Time.time + 120f;
             yield return StCmd("unequip"); // dropped and left on this map
-            yield return new WaitForSeconds(1.5f);
+            if (OwnedBy(hp2, hiderActor, out int hp2View)) yield return StUsePack(hider, hp2View, "it-use2");
+            else Check("it-use2", false, $"'{hp2}' never arrived");
+            // the tranq travels in the inventory
+            if (OwnedBy(tranq, hiderActor, out int tq2)) yield return StCmd("equip", tq2.ToString());
             _phaseEndTime = Time.time;
             yield return WaitUntil(() => !RoundActive, 10f);
             yield return new WaitForSeconds(2f);
@@ -441,9 +517,32 @@ namespace HideAndSeekMonster
             int hpViewAfter = -1;
             bool back = hp == null || (OwnedBy(hp, hiderActor, out hpViewAfter) && hpViewAfter != hpViewBefore);
             Check("it-left", back, $"unused '{hp}' left on the old map came back to the hider (item {hpViewBefore} → new item {hpViewAfter})");
+            Check("it-used-map", !OwnedBy(hp2, hiderActor, out _), $"'{hp2}' used before the map change did not come back on the new map");
+            int tqCount = Object.FindObjectsOfType<ItemAttributes>().Count(a => a.item == ItemOf(tranq));
+            Check("it-carry", tqCount == 1 && OwnedBy(tranq, hiderActor, out _), $"tranq carried in the inventory over the map change: {tqCount}x on the new map (expected 1)");
             bool same = totalsBefore.Count > 0 && totalsBefore.All(kv => _totals.TryGetValue(kv.Key, out int v) && v == kv.Value);
             Check("lb-keep", same, $"points after the map change: {string.Join(", ", _totals.Select(kv => $"{_totalNames[kv.Key]} {kv.Value}"))}");
             Shot("mp_02_new_map");
+
+            // F7: revive a dead player / heal everyone
+            hider = StOther();
+            _stHoldRound = true;
+            yield return StMpToHunt();
+            yield return StCmd("skiphide");
+            _phaseEndTime = Time.time + 120f;
+            attacks.Clear();
+            yield return StKillHider(hider, attacks);
+            bool dead3 = !IsAlive(hider);
+            DebugReviveAll();
+            yield return new WaitForSeconds(5f);
+            Check("dbg-revive", dead3 && IsAlive(hider) && GameHealth(hider) >= 100, $"F7 revive all: was dead {dead3}, alive {IsAlive(hider)}, {GameHealth(hider)} HP");
+            attacks.Clear();
+            yield return StKillHider(hider, attacks);
+            bool dead4 = !IsAlive(hider);
+            Send(MsgDebug, DbgTeleport, HostFront(1.5f));
+            yield return new WaitForSeconds(5f);
+            Check("dbg-teleport", dead4 && IsAlive(hider) && FlatDistance(PlayerPos(hider), SeekerPosition()) < 5f, $"F7 all to me: was dead {dead4}, alive {IsAlive(hider)}, {FlatDistance(PlayerPos(hider), SeekerPosition()):0.0} m away");
+            _stHoldRound = false;
             HostEnd(Winner.Aborted, false);
             yield return WaitUntil(() => !RoundActive, 10f);
         }

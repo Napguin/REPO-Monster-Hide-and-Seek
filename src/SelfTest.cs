@@ -34,6 +34,7 @@ namespace HideAndSeekMonster
             StPrepareDir(role == "client" ? "client" : role == "host" ? "host" : null);
             if (role == "host") StartCoroutine(StMpHostRun());
             else if (role == "client") StartCoroutine(StClientRun());
+            else if (role != null && role.StartsWith("monsters")) StartCoroutine(StMonstersOnly());
             else StartCoroutine(SelfTestRun());
         }
 
@@ -104,6 +105,26 @@ namespace HideAndSeekMonster
         {
             float end = Time.realtimeSinceStartup + timeout;
             while (!cond() && Time.realtimeSinceStartup < end) yield return null;
+        }
+
+        /// <summary>Short run: "--hns-selftest monsters" or "--hns-selftest monsters:animal,birthday_boy" – only the
+        /// monster sweep, without the item / round checks.</summary>
+        private IEnumerator StMonstersOnly()
+        {
+            SelfTestRunning = true;
+            var mode = Plugin.Mode.Value;
+            Plugin.Mode.Value = GameMode.Monster;
+            yield return StStep("enter-level", StEnterLevel());
+            if (InLevel() && GameRefs.LocalAvatar != null)
+            {
+                yield return StStartRound(MonsterCatalog.Entries.Count > 0 ? MonsterCatalog.Entries[0].Name : null);
+                yield return StSkipToHunt();
+                _thirdPerson = true;
+                if (Check("hunt-start", RoundActive && Phase == Phase.Hunting, $"phase {Phase}")) yield return StStep("monsters", StMonsterSweep());
+            }
+            Plugin.Mode.Value = mode;
+            if (RoundActive && IsHost) HostEnd(Winner.Aborted, false);
+            yield return StFinish();
         }
 
         // ------------------------------------------------------------------ main
@@ -334,8 +355,7 @@ namespace HideAndSeekMonster
             var monsterItems = MonsterItemList();
             var small = monsterItems.Where(k => PrefabHasEquip(ItemOf(k))).ToList();
             string smallKey = small.FirstOrDefault(k => ItemLabel(k).ToLowerInvariant().Contains("health")) ?? small.FirstOrDefault();
-            string bigKey = monsterItems.FirstOrDefault(k => ItemOf(k)?.itemType == SemiFunc.itemType.cart)
-                            ?? monsterItems.FirstOrDefault(k => !PrefabHasEquip(ItemOf(k)));
+            var bigKeys = monsterItems.Where(k => k.ToLowerInvariant().Contains("cart small") || ItemLabel(k).ToLowerInvariant().Contains("pocket") || k.ToLowerInvariant().Contains("bridge")).ToList();
             if (smallKey != null)
             {
                 _hostFreeItemGiven.Clear();
@@ -347,7 +367,8 @@ namespace HideAndSeekMonster
             }
             else Check("it-inv", false, "no item in the monster list fits into the inventory");
 
-            if (bigKey != null)
+            if (bigKeys.Count == 0) Check("it-big", false, "neither the pocket cart nor a bridge is in the monster list");
+            foreach (var bigKey in bigKeys)
             {
                 _hostFreeItemGiven.Clear();
                 var go = HostGiveFreeItem(LocalActor, bigKey);
@@ -355,10 +376,16 @@ namespace HideAndSeekMonster
                 yield return new WaitForSeconds(2f);
                 var eq = EqOf(go);
                 float d = go != null ? FlatDistance(go.transform.position, SeekerPosition()) : -1f;
-                Check("it-big", go != null && (eq == null || !eq.IsEquipped()) && d < 5f, $"'{ItemLabel(bigKey)}' lies {d:0.0} m in front of you, not in the inventory");
+                bool equipped = eq != null && eq.IsEquipped(), fits = PrefabHasEquip(ItemOf(bigKey));
+                // rule: what fits goes into the inventory, the rest lies in front of the player
+                Check("it-big", go != null && equipped == fits && (equipped || d < 5f),
+                    $"'{ItemLabel(bigKey)}' {(fits ? "fits into the inventory (game)" : "doesn't fit")}: {(equipped ? "is in the inventory" : $"lies {d:0.0} m in front of you")}");
                 Shot("02_big_item");
+                try { Inventory.instance?.ForceUnequip(); } catch { /* ignore */ }
+                yield return new WaitForSeconds(0.5f);
+                if (go != null) Destroy(go);
+                yield return null;
             }
-            else Info("it-big", "no big item in the monster list");
 
             if (smallKey != null)
             {
@@ -395,8 +422,11 @@ namespace HideAndSeekMonster
             try { enemies = EnemyDirector.instance.enemiesSpawned.Count(e => e != null && e.Spawned && !IsSummoned(e) && !IsDebugSpawned(e)); } catch { /* none */ }
             Check("round-enemies", enemies == 0, $"{enemies} normal enemies active during the round");
 
+            _phaseEndTime = Mathf.Max(_phaseEndTime, Time.time + 60f); // RoundTime may be short
             yield return StStep("attack", StAttackChecks());
             yield return StStep("real-grab", StRealGrab());
+            yield return StStep("weapon-ban", StRealBan());
+            yield return StStep("tornado", StTornadoRule());
             yield return StStep("hider-camera", StHiderBody());
             yield return StStep("monsters", StMonsterSweep());
         }
@@ -527,6 +557,87 @@ namespace HideAndSeekMonster
             if (go != null) Destroy(go);
         }
 
+        /// <summary>Monster mode, real clicks: the staffs can be grabbed and stay in the hand, cart cannons, guns and melee
+        /// weapons are let go again.</summary>
+        private IEnumerator StRealBan()
+        {
+            var grabber = Compat.Static("PhysGrabber", "instance");
+            var inputSettings = UnityEngine.InputSystem.InputSystem.settings;
+            var bgWas = inputSettings.backgroundBehavior;
+            inputSettings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+            var all = StatsManager.instance.itemDictionary.Where(kv => Usable(kv.Value)).ToList();
+            var keys = all.Where(kv => kv.Key.ToLowerInvariant().Contains("staff") || IsCartCannon(kv.Value)).Select(kv => kv.Key).ToList();
+            keys.AddRange(all.Where(kv => kv.Value.itemType == SemiFunc.itemType.melee).Take(1).Select(kv => kv.Key));
+            keys.AddRange(all.Where(kv => kv.Value.itemType == SemiFunc.itemType.gun && !IsCartCannon(kv.Value) && RoleOf(kv.Value) == ItemRole.Hunter).Take(1).Select(kv => kv.Key));
+            Check("ban-items", keys.Count(k => k.ToLowerInvariant().Contains("staff")) == 3 && keys.Count(k => IsCartCannon(ItemOf(k))) == 2, "tested: " + string.Join(", ", keys));
+            Vector3 home = PlayerController.instance.transform.position;
+            foreach (var key in keys)
+            {
+                _phaseEndTime = Mathf.Max(_phaseEndTime, Time.time + 60f); // RoundTime may be short
+                TeleportLocal(home);
+                var cam = GameRefs.MainCamera;
+                Vector3 f = cam.transform.forward; f.y = 0; f = f.sqrMagnitude > 0.01f ? f.normalized : Vector3.forward;
+                var go = SpawnPrefabAt(ItemLabel(key), ItemOf(key).prefab, SeekerPosition() + f * 1.6f + Vector3.up * 0.8f, true);
+                yield return new WaitForSeconds(1.5f);
+                if (go == null) { Check("ban " + key, false, "not spawned"); continue; }
+                var pgo = go.GetComponentInChildren<PhysGrabObject>();
+                bool ever = false, end = false;
+                _bannerText = "";
+                bool banWant = IsBannedWeapon(ItemOf(key));
+                for (int attempt = 0; attempt < 3 && !ever; attempt++)
+                {
+                    // look at a solid part of it
+                    var col = go.GetComponentsInChildren<Collider>().Where(c => !c.isTrigger && c.enabled).OrderByDescending(c => c.bounds.size.sqrMagnitude).Skip(attempt).FirstOrDefault();
+                    Vector3 target = col != null ? col.bounds.center : pgo.transform.position;
+                    Compat.Call(Compat.Static("CameraAim", "Instance"), "SetPlayerAim", Quaternion.LookRotation(target - cam.transform.position), true);
+                    yield return new WaitForSeconds(0.4f);
+                    StMouse(true);
+                    for (float t = 0f; t < 1.2f; t += Time.deltaTime)
+                    {
+                        end = Compat.Get<bool>(grabber, "grabbed") && Compat.Get<Object>(grabber, "grabbedPhysGrabObject") == pgo;
+                        ever |= end;
+                        yield return null;
+                    }
+                    bool banner = _bannerText == L.WeaponBanned;
+                    ever |= banner; // let go within the same frame
+                    StMouse(false);
+                    yield return new WaitForSeconds(0.3f);
+                    if (banner) end = false;
+                }
+                Check((banWant ? "ban " : "grab ") + key, ever && end == !banWant,
+                    $"'{ItemLabel(key)}' ({ItemOf(key).itemType}): click reached it {ever}, still in the hand after 1.2 s {end}, message '{_bannerText}'");
+                Destroy(go);
+                yield return new WaitForSeconds(0.3f);
+            }
+            inputSettings.backgroundBehavior = bgWas;
+            TeleportLocal(home);
+        }
+
+        /// <summary>Tornado protection: only the things it whirls are harmless for the monster, a trap / explosion next to
+        /// it still hurts.</summary>
+        private IEnumerator StTornadoRule()
+        {
+            _phaseEndTime = Mathf.Max(_phaseEndTime, Time.time + 60f);
+            string key = MonsterItemList().FirstOrDefault(k => PrefabHasEquip(ItemOf(k)));
+            SpawnTornado(SeekerPosition());
+            var t = _tornados.LastOrDefault();
+            if (t == null || key == null) { Check("tornado-rule", false, "no tornado / item"); yield break; }
+            var item = SpawnPrefabAt("tornado item", ItemOf(key).prefab, t.Pos + Vector3.up * 1f + Vector3.right, true);
+            var trap = new GameObject("HNS_TestTrap");
+            yield return new WaitForSeconds(1.2f);
+            var rb = item.GetComponentInChildren<Rigidbody>();
+            trap.transform.position = t.Pos + Vector3.up;
+            bool caught = InAnyTornado(rb), itemSafe = IsOwnTornadoThing(item.GetComponentInChildren<Collider>()), trapSafe = IsOwnTornadoThing(trap.transform);
+            RememberFlung(t);
+            ClearTornados();
+            bool flungSafe = IsOwnTornadoThing(item.GetComponentInChildren<Collider>());
+            yield return new WaitForSeconds(2.5f);
+            bool later = IsOwnTornadoThing(item.GetComponentInChildren<Collider>());
+            Check("tornado-rule", caught && itemSafe && flungSafe && !trapSafe && !later,
+                $"whirled item harmless {itemSafe} (caught {caught}), just flung {flungSafe}, 2.5 s later {later} (False), trap next to it harmless {trapSafe} (False)");
+            Destroy(item); Destroy(trap);
+        }
+
         private IEnumerator StHiderBody()
         {
             ShowOwnBody(true);
@@ -586,7 +697,7 @@ namespace HideAndSeekMonster
             try
             {
                 vc = cam.WorldToViewportPoint(b.center);
-            StLastCentre = vc;
+                StLastCentre = vc;
                 for (int k = 0; k < 9; k++)
                 {
                     Vector3 p = k == 8 ? b.center : b.center + Vector3.Scale(b.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1));
@@ -596,22 +707,38 @@ namespace HideAndSeekMonster
                 }
             }
             finally { camT.position = saved; }
-            where = $"centre on screen ({vc.x:0.00}, {vc.y:0.00}) {vc.z:0.0} m from the camera, {inside}/{total} points in the picture";
+            where = $"camera {ThirdPersonCamera.LastOffset.magnitude:0.0} of {ThirdPersonCamera.Distance:0.0} m back, centre on screen ({vc.x:0.00}, {vc.y:0.00}) {vc.z:0.0} m from the camera, {inside}/{total} points in the picture";
             return inside == 0 ? 0 : vc.z > 0.5f && vc.x > 0.02f && vc.x < 0.98f && vc.y > 0.02f && vc.y < 0.98f ? 2 : 1;
         }
 
         private IEnumerator StMonsterSweep()
         {
-            var catalog = MonsterCatalog.Entries;
-            int good = 0;
+            var only = SelfTestRole != null && SelfTestRole.StartsWith("monsters:") ? SelfTestRole.Substring(9).Split(',') : null;
+            var catalog = MonsterCatalog.Entries.Where(e => only == null || only.Contains(e.Name.ToLowerInvariant().Replace(' ', '_'))).ToList();
+            int good = 0, done = 0; // done: monsters that went through all checks
             var bad = new List<string>();
             var specialErrors = new List<string>();
             var notFired = new List<string>();
             var knocked = new List<string>();
             var partly = new List<string>();
             var low = new List<string>();
+            var around = new List<string>();
+            var lostAround = new List<string>();
             bool overlay = _debugOverlay;
             Vector3 home = PlayerController.instance != null ? PlayerController.instance.transform.position : SeekerPosition();
+            // straight ahead: the checks before looked down at items, that would put every monster higher in the picture
+            // and with the most room behind the player, so that no wall pushes the camera close
+            float yaw = 0f, room = -1f;
+            Vector3 eye = GameRefs.MainCamera != null ? GameRefs.MainCamera.transform.position : home + Vector3.up * 1.5f;
+            for (int k = 0; k < 24; k++)
+            {
+                float free = 8f;
+                foreach (var hit in Physics.SphereCastAll(eye, 0.25f, Quaternion.Euler(0f, k * 15f, 0f) * Vector3.back, 8f, ~0, QueryTriggerInteraction.Ignore))
+                    if (hit.distance > 0f && ThirdPersonCamera.IsLevel(hit.collider)) free = Mathf.Min(free, hit.distance);
+                if (free > room) { room = free; yaw = k * 15f; }
+            }
+            Info("mo-room", $"{room:0.0} m free behind the monster while measuring");
+            var aim = Compat.Static("CameraAim", "Instance");
             for (int i = 0; i < catalog.Count; i++)
             {
                 if (!RoundActive || Seeker == null) { bad.Add("round ended at " + catalog[i].Name); break; }
@@ -623,7 +750,13 @@ namespace HideAndSeekMonster
                 string name = catalog[i].Name;
                 SwitchMonster(name);
                 _debugOverlay = false;
-                yield return new WaitForSeconds(1.5f);
+                for (int k = 0; k < 15; k++)
+                {
+                    Compat.Call(aim, "SetPlayerAim", Quaternion.Euler(0f, yaw, 0f), true);
+                    yield return new WaitForSeconds(0.1f);
+                }
+                float pitch = GameRefs.MainCamera != null ? Mathf.DeltaAngle(0f, GameRefs.MainCamera.transform.eulerAngles.x) : 99f;
+                if (Mathf.Abs(pitch) > 5f) low.Add($"{name}: not looking straight ahead ({pitch:0}°)");
                 if (_monster == null) { bad.Add(name + ": not built"); continue; }
                 _monster.VisibleStats(out int drawn, out Vector3 size, out float dist);
                 int onScreen = MonsterOnScreen(out string where);
@@ -632,8 +765,21 @@ namespace HideAndSeekMonster
                 if (StLastCentre.y < 0.15f) low.Add($"{name} ({StLastCentre.y:0.00})");
                 string anim = _monster.Clips != null ? "clips" : _monster.Profile != null && _monster.Profile.Proc.Count > 0 ? "procedural" : "none";
                 StLine(ok ? "OK" : "FAIL", "monster " + name,
-                    $"{(_monster.IsFallback ? "FALLBACK body, " : "")}{drawn} renderers drawn, size {size.x:0.0}x{size.y:0.0}x{size.z:0.0}, {dist:0.0} m from the player, {where}, animation {anim}, special {_monster.Ability}, 3rd person cam {ThirdPersonCamera.Working}, knocked over {LocalTumbling()}");
+                    $"{(_monster.IsFallback ? "FALLBACK body, " : "")}{drawn} renderers drawn, size {size.x:0.0}x{size.y:0.0}x{size.z:0.0}, {dist:0.0} m from the player, {where}, looking {pitch:0}° down, animation {anim}, special {_monster.Ability}, 3rd person cam {ThirdPersonCamera.Working}, knocked over {LocalTumbling()}");
                 if (ok) good++; else bad.Add(name);
+                if (_monster.BodyHeight < 1.2f)
+                {
+                    // small monsters: look around once – in how many directions are they still in the picture?
+                    int seen = 0;
+                    var lost = new List<string>();
+                    for (int d = 0; d < 8; d++)
+                    {
+                        for (int k = 0; k < 8; k++) { Compat.Call(aim, "SetPlayerAim", Quaternion.Euler(0f, yaw + d * 45f, 0f), true); yield return new WaitForSeconds(0.1f); }
+                        if (MonsterOnScreen(out string w) > 0 && StLastCentre.y > 0.02f) seen++; else lost.Add($"{d * 45}° ({w})");
+                    }
+                    around.Add($"{name} {seen}/8");
+                    if (seen < 6) lostAround.Add($"{name}: {string.Join(", ", lost)}");
+                }
                 Shot($"m{i + 1:00}_{name}");
                 yield return null;
                 _debugOverlay = overlay;
@@ -646,6 +792,7 @@ namespace HideAndSeekMonster
                 if (_specialReadyAt <= 0f) notFired.Add($"{name} ({_monster.Ability})");
                 yield return new WaitForSeconds(2.5f);
                 if (_lastError != errBefore) specialErrors.Add($"{name} ({_monster?.Ability}): {_lastError}");
+                done++;
                 if (LocalTumbling()) knocked.Add($"{name} ({_monster?.Ability})");
                 if (Bashing) Send(MsgBashStop);
                 _laserEndTime = -1f;
@@ -654,14 +801,17 @@ namespace HideAndSeekMonster
             _debugOverlay = overlay;
             ClearAbilities();
             ClearDummies();
+            Check("mo-all", done > 0 && done == catalog.Count, $"{done} of {catalog.Count} monsters tested");
             Check("mo-visible", bad.Count == 0, $"{good}/{catalog.Count} monsters built visibly and on screen" + (bad.Count > 0 ? " – problems: " + string.Join(", ", bad) : ""));
-            Check("mo-specials", specialErrors.Count == 0 && notFired.Count == 0,
+            Check("mo-specials", done > 0 && specialErrors.Count == 0 && notFired.Count == 0,
                 specialErrors.Count == 0 && notFired.Count == 0 ? $"all {catalog.Count} specials fired without an error"
                     : string.Join("; ", specialErrors.Concat(notFired.Select(n => "did not fire: " + n))));
-            Check("mo-framing", low.Count == 0, low.Count == 0 ? "every monster's middle is above the hotbar (lower 15 % of the picture)"
+            Check("mo-framing", done > 0 && low.Count == 0, low.Count == 0 ? "every monster's middle is above the hotbar (lower 15 % of the picture)"
                 : "middle of the body in the lower 15 % of the picture (behind the hotbar): " + string.Join(", ", low));
+            if (around.Count > 0) Check("mo-around", lostAround.Count == 0, "small monsters in the picture while looking around in the narrow truck: " + string.Join(", ", around)
+                + (lostAround.Count > 0 ? " – lost: " + string.Join("; ", lostAround) : ""));
             if (partly.Count > 0) Info("mo-partly", "only partly in the picture (looking straight ahead): " + string.Join(", ", partly));
-            Check("mo-knocked", knocked.Count == 0, knocked.Count == 0 ? "no monster knocks itself over with its own special"
+            Check("mo-knocked", done > 0 && knocked.Count == 0, knocked.Count == 0 ? "no monster knocks itself over with its own special"
                 : "monster lay knocked over 2.5 s after its own special: " + string.Join(", ", knocked));
         }
     }
@@ -710,8 +860,9 @@ namespace HideAndSeekMonster
         {
             var mgr = HideAndSeekManager.Instance;
             if (!HideAndSeekManager.SelfTestRunning || mgr == null || _player == null || _player != mgr.Seeker || MonsterHurtFilter.IsOurs(__instance)) return;
-            var root = __instance.transform.root;
-            Plugin.Log.LogWarning($"[SelfTest] monster hit by hurt collider '{__instance.name}' (object '{(root != null ? root.name : "-")}')");
+            string path = __instance.name;
+            for (var p = __instance.transform.parent; p != null; p = p.parent) path = p.name + "/" + path;
+            Plugin.Log.LogWarning($"[SelfTest] monster touched by hurt collider '{path}'");
         }
     }
 }

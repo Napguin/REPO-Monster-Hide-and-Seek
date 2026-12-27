@@ -9,6 +9,7 @@ namespace HideAndSeekMonster
         public static string OnlyInLevel => De ? "Runden können nur in einem Level gestartet werden." : "Rounds can only be started inside a level.";
         public static string ChooseSeeker => De ? "Wer ist der Seeker (Monster)?" : "Who is the seeker (monster)?";
         public static string Random => De ? "Zufällig" : "Random";
+        public static string LevelLoading => De ? "Das Level lädt noch – gleich nochmal versuchen" : "The level is still loading – try again in a moment";
         public static string PickStart => De ? "Sucht euch euer Item aus! [I]" : "Pick your item! [I]";
         public static string PickOver => De ? "Item-Zeit vorbei – jetzt verstecken!" : "Item time over – go hide!";
         public static string PickCountdown(int s) => De ? $"Item aussuchen: {s} s" : $"Pick your item: {s}s";

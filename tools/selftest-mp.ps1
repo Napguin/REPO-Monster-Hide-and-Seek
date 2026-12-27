@@ -18,8 +18,7 @@ $deadline = (Get-Date).AddMinutes(5)
 while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 3
     if ((Test-Path $log) -and (Get-Item $log).LastWriteTime -gt $start -and
-        (Select-String -Path $log -SimpleMatch "[SelfTest] host: in the lobby" -Quiet)) { break }
+        (Select-String -Path $log -SimpleMatch "[SelfTest] host: lobby is open" -Quiet)) { break }
 }
-Start-Sleep -Seconds 5
 Start-Process -FilePath $exe -ArgumentList ($common + @('--hns-selftest', 'client'))
 Write-Host "Hider started. Results: $Profile\HideAndSeekSelfTest\host\report.txt (and \client)"

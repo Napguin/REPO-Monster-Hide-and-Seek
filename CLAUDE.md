@@ -10,10 +10,10 @@ damit Updates funktionieren), Anzeige-Name „R.E.P.O. Hide 'n Seek“.
 - Mittester: SongoCat, MadKitKat, Looley18, Stewberryicetea (Special thanks).
 
 ## Stand (Übergabe aus der Cloud-Sitzung)
-- **Live auf Thunderstore:** 2.1.0. **Aktuelle Beta:** 2.1.7 (`test-builds/HideAndSeekMonster-2.1.7-beta.zip`).
-- Die Betas 2.1.1–2.1.7 sind **noch nicht im Spiel getestet**. Interaktive Testliste (Artifact mit Häkchen,
-  Napguin hat Zugriff): https://claude.ai/artifact/B69boJr4k9tDXrm5nc6wkk – 22 Punkte, siehe `thunderstore/CHANGELOG.md`
-  Abschnitte „2.1.1 (beta)“ bis „2.1.7 (beta)“.
+- **Live auf Thunderstore:** 2.1.0. **Aktuelle Beta:** 2.1.11 (`test-builds/HideAndSeekMonster-2.1.11-beta.zip`).
+- Die Betas seit 2.1.1 sind durch den automatischen Selbsttest gelaufen (solo + zwei Fenster), aber noch **nicht von
+  Menschen in einer echten Runde** getestet. Testliste (Artifact mit Häkchen, Napguin hat Zugriff):
+  https://claude.ai/artifact/B69boJr4k9tDXrm5nc6wkk
 - Lokal eingerichtet: .NET 8 SDK, Build per NuGet, `tools/install.sh` installiert ins Gale-Profil, Selbsttest
   (`src/SelfTest.cs`, Config `Test / SelfTest`) läuft solo durch – Ablauf siehe `BUILD.md`.
 - Spielversion zuletzt: **v0.5.4** (hat Item-Typen geändert: Cart-Kanone/-Laser = gun, Stäbe = launcher → Erkennung
@@ -95,6 +95,10 @@ dotnet build -c Release
   nicht selbst wiederbeleben.
 - Eingaben per `InputSystem.QueueStateEvent` gehen nur, wenn das Fenster Fokus hat – oder mit
   `backgroundBehavior = IgnoreFocus` (Selbsttest).
+
+- Ein benutztes Health Pack verschwindet nicht: Das Spiel lässt die leere Hülle liegen (`ItemHealthPack.used`).
+- Selbsttests müssen die Sache wirklich tun (benutzen, klicken, Blick geradeaus) und bei 0 geprüften Fällen FAIL
+  melden – mehrere frühere „OK“ waren wertlos, weil sie nur simuliert oder gar nichts geprüft haben.
 
 ## Offene Fragen / Ideen
 - Punkte für Überlebende: How-To-Play-Seite sagt „3 Punkte“, Mod gibt „Anzahl Hider“ – noch nicht entschieden.

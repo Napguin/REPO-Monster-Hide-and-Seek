@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.1.11 (beta)
+- Fix: a **used health pack** came back after all – the game leaves its empty shell lying around, so the mod thought it
+  was unused. Used-up items are now remembered the moment they are used, also when the map changes afterwards.
+- Fix: the **third-person camera** (hiders and monster) could end up inside a wall right behind the player.
+- Fix: the protection from the Bowtie's own tornado was too generous – traps, explosions and hiders' grenades near the
+  tornado hurt the monster again; only the items whirled around by the tornado don't.
+- The staffs (Roll, Void, Zero Gravity) use up their battery as usual – since they are allowed again (2.1.8) they had
+  unlimited energy like weapons.
+- Fix: with something behind them (a bench, a box …) small monsters dropped out of the third-person picture – the low
+  camera now goes up just as far as needed instead of moving into the monster.
+- Fix: a round can no longer be started while the level is still loading (items, inventory and scores didn't work then).
+- Medium-sized monsters (Animal, Headman, Chef, Birthday Boy …) also sit higher in the third-person picture.
+- Self test: uses a health pack and the defibrillator for real, really grabs staffs and banned weapons, puts the camera
+  in front of a real wall, checks item carrying over a map change and the F7 revive; short run for single monsters
+  (`--hns-selftest monsters:animal,headman`).
+
 ## 2.1.10 (beta)
 - **Small monsters fully in view:** monsters under 1.2 m (Apex Predator, Banger, Gnome, Spewer, Upscream, Bella,
   Tick, Rugrat …) get a lower third-person camera – before they sat at the bottom edge, half behind the hotbar.
@@ -15,7 +31,7 @@
   PC, the hider camera (V, at a wall, after dying), the attack on a real hider, the revive message and points,
   used-up / left-behind / weapon items, no enemies after the round, points on a map change and in a new lobby.
 - The solo self test now clicks for real: grabbing an item doesn't attack, special and scan still work while holding.
-- Fix: debug menu (F7) "revive / heal" and "teleport" now revive the other players too – only the host may revive
+- Fix: debug menu (F7) "heal all" and "teleport" now revive the other dead players too – only the host may revive
   in R.E.P.O., before every PC only tried to revive itself.
 
 ## 2.1.8 (beta)

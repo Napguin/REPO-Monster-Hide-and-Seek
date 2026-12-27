@@ -23,6 +23,7 @@ Spiel mit dem Profil starten wie Gale es tut:
 Spiel starten. Die Mod startet selbst ein Solo-Spiel, prüft alles Prüfbare, schreibt `[SelfTest] OK/FAIL`-Zeilen ins
 `LogOutput.log`, legt `report.txt` + Screenshots in `<Profil>/BepInEx/HideAndSeekSelfTest/` und beendet das Spiel
 (ca. 4 Minuten). Der Schalter geht beim Start von selbst wieder aus.
+Nur einzelne Monster (ca. 1 Minute): `REPO.exe … --hns-selftest monsters:animal,birthday_boy`.
 
 **Zwei-Spieler-Selbsttest** (braucht LocalMultiplayer mit Photon-App-IDs in dessen `global.cfg`):
 `powershell -File tools\selftest-mp.ps1 -Profile "<Profil>\BepInEx"` startet zwei Fenster
