@@ -10,7 +10,7 @@ damit Updates funktionieren), Anzeige-Name „R.E.P.O. Hide 'n Seek“.
 - Mittester: SongoCat, MadKitKat, Looley18, Stewberryicetea (Special thanks).
 
 ## Stand (Übergabe aus der Cloud-Sitzung)
-- **Live auf Thunderstore:** 2.1.0. **Aktuelle Beta:** 2.1.11 (`test-builds/HideAndSeekMonster-2.1.11-beta.zip`).
+- **Live auf Thunderstore:** 2.1.0. **Aktuelle Beta:** 2.1.12 (`test-builds/HideAndSeekMonster-2.1.12-beta.zip`).
 - Die Betas seit 2.1.1 sind durch den automatischen Selbsttest gelaufen (solo + zwei Fenster), aber noch **nicht von
   Menschen in einer echten Runde** getestet. Testliste (Artifact mit Häkchen, Napguin hat Zugriff):
   https://claude.ai/artifact/B69boJr4k9tDXrm5nc6wkk
@@ -99,6 +99,9 @@ dotnet build -c Release
 - Ein benutztes Health Pack verschwindet nicht: Das Spiel lässt die leere Hülle liegen (`ItemHealthPack.used`).
 - Selbsttests müssen die Sache wirklich tun (benutzen, klicken, Blick geradeaus) und bei 0 geprüften Fällen FAIL
   melden – mehrere frühere „OK“ waren wertlos, weil sie nur simuliert oder gar nichts geprüft haben.
+
+- Energie-Regel (Regelseite, von Napguin bestätigt): Nahkampf unendlich, Guns begrenzte Munition ohne Nachladen, Tranq/
+  Pulse der Hider 2 Schuss, Stäbe/Drohnen usw. normale Batterie (`KeepsEnergy`); Rundenstart lädt alles auf.
 
 ## Offene Fragen / Ideen
 - Punkte für Überlebende: How-To-Play-Seite sagt „3 Punkte“, Mod gibt „Anzahl Hider“ – noch nicht entschieden.

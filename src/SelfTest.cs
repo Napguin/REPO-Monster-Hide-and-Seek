@@ -35,6 +35,7 @@ namespace HideAndSeekMonster
             if (role == "host") StartCoroutine(StMpHostRun());
             else if (role == "client") StartCoroutine(StClientRun());
             else if (role != null && role.StartsWith("monsters")) StartCoroutine(StMonstersOnly());
+            else if (role == "ammo") StartCoroutine(StAmmoOnly());
             else StartCoroutine(SelfTestRun());
         }
 
@@ -336,8 +337,84 @@ namespace HideAndSeekMonster
             bool equipped = eq != null && eq.IsEquipped();
             Check("it-classic", equipped, $"start weapon '{ItemLabel(key)}' {(equipped ? "is in the inventory" : go == null ? "was not spawned" : "is NOT in the inventory")}");
             Shot("01_classic_start_weapon");
+            yield return StStep("ammo", StAmmo());
             HostEnd(Winner.Aborted, false);
             yield return WaitUntil(() => !RoundActive, 5f);
+        }
+
+        /// <summary>Short run: "--hns-selftest ammo" – only the classic round with the ammo / energy rules.</summary>
+        private IEnumerator StAmmoOnly()
+        {
+            SelfTestRunning = true;
+            var mode = Plugin.Mode.Value;
+            yield return StStep("enter-level", StEnterLevel());
+            if (InLevel() && GameRefs.LocalAvatar != null)
+            {
+                Plugin.Mode.Value = GameMode.Classic;
+                yield return StStep("classic", StClassicRound());
+            }
+            Plugin.Mode.Value = mode;
+            yield return StFinish();
+        }
+
+        /// <summary>Rules: guns have limited ammo and can't be recharged in a round, melee weapons never wear out, staffs use
+        /// their battery. Every gun is really fired until it is empty.</summary>
+        private IEnumerator StAmmo()
+        {
+            var all = StatsManager.instance.itemDictionary.Where(kv => Usable(kv.Value) && !IsCartCannon(kv.Value)).ToList();
+            var guns = new List<string>(); var badGuns = new List<string>();
+            var others = new List<string>(); var badOthers = new List<string>();
+            foreach (var kv in all)
+            {
+                bool isGun = kv.Value.itemType == SemiFunc.itemType.gun, melee = kv.Value.itemType == SemiFunc.itemType.melee, staff = kv.Key.ToLowerInvariant().Contains("staff");
+                if (!isGun && !melee && !staff) continue;
+                if (!RoundActive) { badGuns.Add("round over at " + kv.Key); break; }
+                if (Phase == Phase.Hiding) { _pickEndAt = Mathf.Max(_pickEndAt, Time.time + 30f); _phaseEndTime = Time.time + 60f; }
+                else _phaseEndTime = Mathf.Max(_phaseEndTime, Time.time + 60f);
+                var go = SpawnPrefabAt(ItemLabel(kv.Key), kv.Value.prefab, SeekerPosition() + Vector3.up * 1.2f + Vector3.forward * 1.5f, true);
+                yield return new WaitForSeconds(0.4f);
+                var bat = go != null ? go.GetComponentInChildren<ItemBattery>() : null;
+                if (bat == null) { (isGun ? badGuns : badOthers).Add(ItemLabel(kv.Key) + ": no battery"); if (go != null) Destroy(go); continue; }
+                Compat.Call(bat, "SetBatteryLife", 100);
+                yield return null;
+                float full = Compat.Get<float>(bat, "batteryLife");
+                if (isGun)
+                {
+                    var gun = go.GetComponentInChildren<ItemGun>();
+                    var rb = go.GetComponentInChildren<Rigidbody>();
+                    if (rb != null) rb.isKinematic = true;
+                    if (gun.gunMuzzle != null) go.transform.rotation = Quaternion.FromToRotation(gun.gunMuzzle.forward, Vector3.up) * go.transform.rotation; // fire at the ceiling
+                    int shots = 0;
+                    while (shots < 60 && Compat.Get<int>(bat, "batteryLifeInt") > 0) { gun.ShootRPC(); shots++; yield return new WaitForSeconds(0.06f); }
+                    bool empty = Compat.Get<int>(bat, "batteryLifeInt") <= 0;
+                    float before = Compat.Get<float>(bat, "batteryLife");
+                    Compat.Call(bat, "ChargeBattery", go, 50f);
+                    yield return new WaitForSeconds(0.3f);
+                    bool stays = Compat.Get<float>(bat, "batteryLife") <= before + 0.01f;
+                    guns.Add($"{ItemLabel(kv.Key)} {shots}");
+                    if (!empty || !stays || shots < 1) badGuns.Add($"{ItemLabel(kv.Key)}: empty {empty} after {shots} shots, recharge refused {stays}");
+                }
+                else
+                {
+                    bat.RemoveFullBar(1);
+                    Compat.Call(bat, "Drain", 5f);
+                    yield return new WaitForSeconds(0.2f);
+                    float left = Compat.Get<float>(bat, "batteryLife");
+                    others.Add($"{ItemLabel(kv.Key)} {full:0}→{left:0}");
+                    if (melee ? left < full - 0.01f : left >= full - 0.01f) badOthers.Add($"{ItemLabel(kv.Key)} {full:0}→{left:0}");
+                }
+                Destroy(go);
+            }
+            Check("ammo-guns", guns.Count > 0 && badGuns.Count == 0, $"shots until empty, no recharging: {string.Join(", ", guns)}" + (badGuns.Count > 0 ? " – problems: " + string.Join("; ", badGuns) : ""));
+            Check("ammo-others", others.Count > 0 && badOthers.Count == 0, $"melee keeps its energy, staffs use it: {string.Join(", ", others)}" + (badOthers.Count > 0 ? " – problems: " + string.Join("; ", badOthers) : ""));
+            // next round start: everything is full again
+            var g2 = SpawnPrefabAt("gun", all.First(kv => kv.Value.itemType == SemiFunc.itemType.gun).Value.prefab, SeekerPosition() + Vector3.up + Vector3.forward * 1.5f, true);
+            yield return new WaitForSeconds(0.5f);
+            var b2 = g2.GetComponentInChildren<ItemBattery>();
+            Compat.Call(b2, "SetBatteryLife", 0);
+            HostRechargeAll();
+            Check("ammo-recharge", Compat.Get<float>(b2, "batteryLife") > 99f, $"round start recharges: {Compat.Get<float>(b2, "batteryLife"):0} %");
+            Destroy(g2);
         }
 
         private IEnumerator StMonsterRound()

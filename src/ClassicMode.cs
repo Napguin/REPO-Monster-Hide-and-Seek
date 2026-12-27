@@ -70,32 +70,18 @@ namespace HideAndSeekMonster
         }
 
         /// <summary>
-        /// Any weapon (gun, melee, cart cannon) during a round: its energy / durability never runs out – for the hunter and the
-        /// hiders. The hiders' tranq / pulse pistols are still limited to their shots per round (ItemRules).
+        /// Rules (How To Play): melee weapons have infinite uses during a round. Guns have limited ammo – they use up
+        /// their battery like in the game and are full again at the next round start. The hiders' tranq / pulse pistol
+        /// is limited to 2 shots instead (ItemRules), so its battery doesn't count. Staffs, drones … are normal items.
         /// </summary>
-        internal static bool IsRoundWeapon(Component c)
+        internal static bool KeepsEnergy(Component c)
         {
             var mgr = Instance;
             if (mgr == null || !mgr.RoundActive || c == null) return false;
             var it = ItemOf(c);
-            return IsEnergyWeapon(it);
-        }
-
-        /// <summary>Guns, melee weapons, cart cannons. Not the staffs ("launcher" since game 0.5.4): they are shared
-        /// equipment and use up their battery as usual.</summary>
-        private static bool IsEnergyWeapon(Item it) =>
-            it != null && (it.itemType == SemiFunc.itemType.gun || it.itemType == SemiFunc.itemType.melee || IsCartCannon(it));
-
-        /// <summary>The hunter's weapons (held by the hunter or handed out to them): unlimited energy during a round.</summary>
-        internal static bool IsSeekerWeapon(Component c)
-        {
-            var mgr = Instance;
-            if (mgr == null || !mgr.RoundActive || mgr.Seeker == null || c == null) return false;
-            var it = ItemOf(c);
-            if (!IsEnergyWeapon(it)) return false;
-            if (HolderOf(c) == mgr.Seeker) return true;
-            int owner = OwnerOf(c);
-            return owner >= 0 && owner == mgr.SeekerActor;
+            if (it == null) return false;
+            if (it.itemType == SemiFunc.itemType.melee) return true;
+            return PistolRuleActive(c) && mgr.IsHiderAvatar(HolderOf(c));
         }
 
         private int SeekerActor => Seeker != null ? ActorOf(Seeker) : -999;
@@ -336,31 +322,17 @@ namespace HideAndSeekMonster
         }
     }
 
+    // ---- melee weapons (and the hiders' pistols) don't use up their battery during a round ----
     [HarmonyLib.HarmonyPatch(typeof(ItemBattery), "Drain")]
-    internal static class ClassicMeleeDrainPatch
+    internal static class KeepEnergyDrainPatch
     {
-        private static bool Prefix(ItemBattery __instance)
-        {
-            if (HideAndSeekManager.IsSeekerWeapon(__instance) || HideAndSeekManager.IsRoundWeapon(__instance)) return false; // weapons: unlimited energy in a round
-            var mgr = HideAndSeekManager.Instance;
-            if (mgr == null || !mgr.ClassicActive) return true;
-            var attr = __instance.GetComponent<ItemAttributes>() ?? __instance.GetComponentInParent<ItemAttributes>();
-            if (attr == null || attr.item == null) return true;
-            return attr.item.itemType != SemiFunc.itemType.melee;
-        }
+        private static bool Prefix(ItemBattery __instance) => !HideAndSeekManager.KeepsEnergy(__instance);
     }
 
     [HarmonyLib.HarmonyPatch(typeof(ItemBattery), "RemoveFullBar")]
-    internal static class ClassicMeleeBarPatch
+    internal static class KeepEnergyBarPatch
     {
-        private static bool Prefix(ItemBattery __instance) => !HideAndSeekManager.IsSeekerWeapon(__instance) && !HideAndSeekManager.IsRoundWeapon(__instance) && ClassicMeleeDrainPatch_Allow(__instance);
-        internal static bool ClassicMeleeDrainPatch_Allow(ItemBattery b)
-        {
-            var mgr = HideAndSeekManager.Instance;
-            if (mgr == null || !mgr.ClassicActive) return true;
-            var attr = b.GetComponent<ItemAttributes>() ?? b.GetComponentInParent<ItemAttributes>();
-            return attr == null || attr.item == null || attr.item.itemType != SemiFunc.itemType.melee;
-        }
+        private static bool Prefix(ItemBattery __instance) => !HideAndSeekManager.KeepsEnergy(__instance);
     }
 
     // ---- hiders can't put the hunter's weapons into their inventory ----

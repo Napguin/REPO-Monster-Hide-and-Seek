@@ -148,13 +148,13 @@ Every player picks 1 free item at round start (item time, **I** key), following 
 - **Classic hunter:** a start weapon of choice, then every item except the defibrillator.
 - **Shared:** duck bucket, walkie talkie, bridge, POCKET C.A.R.T., med-kit, defibrillator (hiders), orbs, drones, staffs, upgrades.
 
-Weapons don't run out of energy during a round (the hiders' pistols still have only 2 shots per round). Owned items
+Guns have limited ammo per round, melee weapons infinite uses, the hiders' pistols 2 shots per round. Owned items
 come back to their owner at the next round start – unless they were used up.
 
 ### Classic mode
 Switch it on in the F8 menu (`Round / Mode`). The hunter stays a normal player: while the others hide they press **I**
-and pick a **melee weapon or gun of choice** (it appears in front of them). Melee weapons never break, guns can't be
-recharged. The hunter may then press **I** again for a second item. Hiders can't grab melee weapons, may wrestle
+and pick a **melee weapon or gun of choice** (it appears in front of them). Melee weapons never break, guns have
+limited ammo and can't be recharged until the next round. The hunter may then press **I** again for a second item. Hiders can't grab melee weapons, may wrestle
 guns but only fire the tranq / pulse pistol, and can't put the hunter's weapons into their inventory.
 Items handed out by the mod (start weapon, free items) go back to their owner at the start of the next round –
 weapons owned by a hider stay in the truck for that round and can't be used.

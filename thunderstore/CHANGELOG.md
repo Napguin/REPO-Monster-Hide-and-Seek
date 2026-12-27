@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.12 (beta)
+- **Guns have limited ammo again**, like on the How To Play page: they use up their battery during a round and can't be
+  recharged in Classic mode; the next round start fills them up. Melee weapons keep their infinite uses, the hiders'
+  tranq / pulse pistol its 2 shots per round.
+- Self test: fires every gun until it is empty and checks melee weapons, staffs and the recharge (short run:
+  `--hns-selftest ammo`).
+
 ## 2.1.11 (beta)
 - Fix: a **used health pack** came back after all – the game leaves its empty shell lying around, so the mod thought it
   was unused. Used-up items are now remembered the moment they are used, also when the map changes afterwards.

@@ -427,6 +427,21 @@ namespace HideAndSeekMonster
 
             // the hider uses both up: out of the inventory, gone on this map
             yield return StCmd("unequip");
+            // hider pistol: 2 shots per round, its battery doesn't count
+            if (OwnedBy(tranq, hiderActor, out int tqRule))
+            {
+                var tq = PhotonView.Find(tqRule);
+                var pgo = tq.GetComponent<PhysGrabObject>();
+                Compat.Set(pgo, "lastPlayerGrabbing", hider);
+                var bat = tq.GetComponentInChildren<ItemBattery>();
+                float e0 = Compat.Get<float>(bat, "batteryLife");
+                bat.RemoveFullBar(1);
+                float e1 = Compat.Get<float>(bat, "batteryLife");
+                var gun = tq.GetComponentInChildren<ItemGun>();
+                bool s1 = PistolMayShoot(gun), s2 = PistolMayShoot(gun), s3 = PistolMayShoot(gun);
+                Check("ammo-hider", HolderOf(gun) == hider && s1 && s2 && !s3 && e1 >= e0, $"tranq held by the hider: shot 1 {s1}, 2 {s2}, 3 {s3} (False), battery {e0:0}→{e1:0}");
+            }
+            else Check("ammo-hider", false, "the hider's tranq is missing");
             _phaseEndTime = Time.time + 280f; // enough time for all checks (RoundTime may be short)
             if (OwnedBy(hp, hiderActor, out int hpView)) yield return StUsePack(hider, hpView, "it-use");
             if (tranq != null && OwnedBy(tranq, hiderActor, out int tqView)) PhotonNetwork.Destroy(PhotonView.Find(tqView).gameObject);
