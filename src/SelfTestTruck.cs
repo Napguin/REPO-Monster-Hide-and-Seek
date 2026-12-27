@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -144,13 +145,32 @@ namespace HideAndSeekMonster
             yield return new WaitForSeconds(1f);
             _specialReadyAt = 0f;
             float t0 = Time.time;
+            // worst case: the level has no free spawn point for the game (happens now and then in small levels)
+            var points = LevelGenerator.Instance.LevelPathPoints;
+            LevelGenerator.Instance.LevelPathPoints = new List<LevelPoint>();
             TriggerSpecial();
-            yield return new WaitForSeconds(6f);
+            yield return new WaitForSeconds(3f);
+            LevelGenerator.Instance.LevelPathPoints = points;
+            var own = PlayerPos(Seeker);
+            float far = _summoned.Where(p => p != null && p.Spawned).Select(p => Vector3.Distance(p.Enemy.transform.position, own)).DefaultIfEmpty(99f).Max();
+            yield return new WaitForSeconds(3f);
             int early = _summoned.Count(p => p != null && p.Spawned);
             yield return WaitUntil(() => _summoned.Count(p => p != null) == 0, 25f);
             float life = Time.time - t0;
             Check("swarm-time", early >= 5 && life > 14f && life < 17f && Mathf.Approximately(Abilities.Cooldown(AbilityType.Swarm), 75f),
                 $"{early} gnomes after 6 s, gone after {life:0.0} s (15), usable again {Abilities.Cooldown(AbilityType.Swarm):0} s after the press (15 + 60)");
+            Check("swarm-near", far < 6f, $"3 s after the press, no level spawn points: farthest gnome {far:0.0} m away");
+
+            // counter-check: the same without our spawn spots must fail, otherwise the test above proves nothing
+            OwnSpawnSpotPatch.OffForTest = true;
+            LevelGenerator.Instance.LevelPathPoints = new List<LevelPoint>();
+            _specialReadyAt = 0f;
+            TriggerSpecial();
+            yield return new WaitForSeconds(3f);
+            int without = _summoned.Count(p => p != null && p.Spawned), made = _summoned.Count(p => p != null);
+            LevelGenerator.Instance.LevelPathPoints = points;
+            OwnSpawnSpotPatch.OffForTest = false;
+            Check("swarm-control", made >= 5 && without == 0, $"without the fix {without} of {made} gnomes appear (expected 0)");
         }
 
         private IEnumerator StVolume()

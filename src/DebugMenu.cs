@@ -114,14 +114,16 @@ namespace HideAndSeekMonster
                     var p = fresh[i];
                     if (p == null) continue;
                     Compat.Set(p, "firstSpawnPointUsed", true);
+                    Vector3 spot = pos + Quaternion.Euler(0, i * 40f, 0) * Vector3.forward * (i == 0 ? 0f : 1.2f);
+                    SpawnSpots[p] = spot;
                     if (!Compat.Get(p, "Spawned", false)) Compat.Call(p, "Spawn");
                     var e = Compat.Get<Enemy>(p, "Enemy");
-                    Vector3 spot = pos + Quaternion.Euler(0, i * 40f, 0) * Vector3.forward * (i == 0 ? 0f : 1.2f);
                     if (e != null && Vector3.Distance(e.transform.position, spot) > 2f) Compat.Call(e, "EnemyTeleported", spot);
                 }
                 yield return new WaitForSeconds(0.5f);
             }
             _despawnPauseUntil = 0f;
+            foreach (var p in fresh) SpawnSpots.Remove(p);
             Plugin.Log.LogInfo($"[Debug] spawned {fresh.Count} '{entry.Name}'");
         }
 

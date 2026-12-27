@@ -166,8 +166,25 @@ namespace HideAndSeekMonster
                 Shot($"page_{page:00}");
                 yield return null;
             }
+            var broken = new List<string>();
+            int drawings = 0, upscream = 0;
+            foreach (var e in ShowcaseEntries.Where(x => x.Key != null))
+            {
+                var (loaded, listed) = ShowcaseArt.TestLoad(e.Key);
+                drawings++;
+                if (e.Key == "upscream") upscream = loaded;
+                if (loaded == 0 || loaded != listed) broken.Add($"{e.Key} {loaded}/{listed}");
+                yield return null;
+            }
+            ShowcaseArt.Unload();
+            Check("showcase-load", drawings > 0 && broken.Count == 0 && upscream > 1, $"{drawings - broken.Count} of {drawings} drawings load completely, upscream has {upscream} frames{(broken.Count > 0 ? ", broken: " + string.Join(", ", broken) : "")}");
             SetMenuPage(MenuPage.Showcase);
             yield return new WaitForSeconds(0.3f);
+            _showcaseSel = System.Array.FindIndex(ShowcaseEntries, e => e.Key == "upscream");
+            _showcaseStart = Time.realtimeSinceStartup;
+            yield return new WaitForSeconds(2.3f); // the hider flies away at about 2.1 - 2.6 s
+            Shot("showcase_upscream");
+            yield return null;
             _showcaseSel = System.Array.FindIndex(ShowcaseEntries, e => e.Key == "gnomes");
             yield return new WaitForSeconds(0.5f);
             Shot("showcase_gnomes");

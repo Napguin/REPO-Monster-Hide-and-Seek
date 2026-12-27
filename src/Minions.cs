@@ -44,6 +44,8 @@ namespace HideAndSeekMonster
         // ---- real game enemies (Gnome / Banger) ----
         private static readonly HashSet<EnemyParent> _summoned = new HashSet<EnemyParent>();
         internal static bool IsSummoned(EnemyParent p) => p != null && _summoned.Contains(p);
+        /// <summary>Where our own enemies appear, only while they are being spawned (see OwnSpawnSpotPatch).</summary>
+        internal static readonly Dictionary<EnemyParent, Vector3> SpawnSpots = new Dictionary<EnemyParent, Vector3>();
         private readonly List<Vector3> _summonedLastPos = new List<Vector3>();
 
         /// <summary>Gnome / Banger use the game's own enemy as minions (own vision + pathfinding).</summary>
@@ -104,13 +106,13 @@ namespace HideAndSeekMonster
                 _summoned.Add(p);
                 kept.Add(p);
                 spots.Add(pos);
+                SpawnSpots[p] = pos;
                 Compat.Set(p, "firstSpawnPointUsed", true);
                 Compat.Set(p, "DespawnedTimer", 0f);
-                // spawn first – the game's spawn puts the enemy on a level spawn point ...
                 if (!Compat.Get(p, "Spawned", false)) Compat.Call(p, "Spawn");
                 Compat.Call(p, "SpawnedTimerSet", MinionLife + 10f);
             }
-            // ... then move them next to the monster (twice, the spawn can take a moment)
+            // make sure they are there and next to the monster (the spawn can take a moment)
             for (int round = 0; round < 3; round++)
             {
                 yield return new WaitForSeconds(round == 0 ? 0.4f : 0.6f);
@@ -126,7 +128,8 @@ namespace HideAndSeekMonster
                 }
             }
             _despawnPauseUntil = 0f;
-            Plugin.Log.LogInfo($"[Swarm] {kept.Count} real '{entry.Name}' spawned");
+            foreach (var p in kept) SpawnSpots.Remove(p);
+            Plugin.Log.LogInfo($"[Swarm] {kept.Count(p => p != null && p.Spawned)} of {kept.Count} real '{entry.Name}' spawned");
             LogSwarm(kept, center);
             StartCoroutine(HostSwarmLifetime(kept, end));
         }
@@ -477,6 +480,7 @@ namespace HideAndSeekMonster
         {
             if (IsHost) foreach (var p in _summoned.ToList()) KillSummoned(p);
             _summoned.Clear();
+            SpawnSpots.Clear();
             foreach (var m in _minions) if (m.Go != null) Object.Destroy(m.Go);
             _minions.Clear();
         }

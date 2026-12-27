@@ -91,6 +91,14 @@ namespace HideAndSeekMonster
             Plugin.Log.LogInfo($"[Showcase] '{key}': {_frames.Length} frame(s) loaded");
         }
 
+        /// <summary>Self test: loads one drawing; returns how many frames loaded and how many the index lists.</summary>
+        public static (int loaded, int listed) TestLoad(string key)
+        {
+            if (!Has(key)) return (0, 0);
+            Load(key);
+            return (_frames.Length, Index[key].Length);
+        }
+
         public static void Unload()
         {
             if (_frames != null) foreach (var t in _frames) if (t != null) Object.Destroy(t);

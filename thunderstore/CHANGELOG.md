@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.17 (beta)
+- **Monster Showcase:** new animated drawing by Flyguy for the Upscream (Launch) – it was a still picture before.
+- **Fix:** Gnomes / Bangers sometimes didn't appear at all when the game found no free spawn point in the level – the
+  special was used up for nothing. They now always appear next to the monster.
+
 ## 2.1.16 (beta)
 - The **monster volume** slider is in the F8 menu for every player now, not only for the host – also during a round.
 

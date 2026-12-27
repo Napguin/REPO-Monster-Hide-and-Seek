@@ -169,6 +169,23 @@ namespace HideAndSeekMonster
         }
     }
 
+    /// <summary>The game looks for a free level point 18-35 m away for every spawn and removes the enemy again when there is
+    /// none. Our own enemies (Swarm, debug menu) appear at a given spot instead.</summary>
+    [HarmonyPatch(typeof(SemiFunc), "EnemySpawn")]
+    internal static class OwnSpawnSpotPatch
+    {
+        internal static bool OffForTest; // self test: shows that the swarm really fails without this patch
+
+        private static bool Prefix(Enemy enemy, ref bool __result)
+        {
+            if (OffForTest || enemy == null || enemy.EnemyParent == null || !HideAndSeekManager.SpawnSpots.TryGetValue(enemy.EnemyParent, out var spot)) return true;
+            enemy.EnemyTeleported(spot);
+            enemy.EnemyParent.firstSpawnPointUsed = true;
+            __result = true;
+            return false;
+        }
+    }
+
     [HarmonyPatch(typeof(EnemyParent), "SpawnRPC")]
     internal static class SwarmVolumePatch
     {
