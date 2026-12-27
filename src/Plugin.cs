@@ -18,7 +18,7 @@ namespace HideAndSeekMonster
     {
         public const string Guid = "HideAndSeekMonster";
         public const string Name = "Hide And Seek Monster";
-        public const string Version = "2.1.13";
+        public const string Version = "2.1.14";
 
         internal static ManualLogSource Log;
 
@@ -100,7 +100,7 @@ namespace HideAndSeekMonster
             Mode = Config.Bind("Round", "Mode", GameMode.Monster,
                 "Monster: the hunter becomes a monster with a special (guns / melee banned). Classic: the hunter stays a player and starts with a melee weapon of choice (infinite uses, guns can't be recharged).");
             FreeItem = Config.Bind("Round", "FreeItem", true,
-                "Every hider may take 1 free item while hiding (I key). Only items that are allowed for hiders.");
+                "Everyone may take 1 free item at round start (I key). Only items that are allowed for their role.");
             BanWeapons = Config.Bind("Round", "BanWeapons", true,
                 "Monster mode: firearms, melee weapons and cart cannons can't be grabbed during a round (tranq and pulse pistol are allowed).");
             BlindSeekerWhileHiding = Config.Bind("Seeker", "BlindWhileHiding", true,

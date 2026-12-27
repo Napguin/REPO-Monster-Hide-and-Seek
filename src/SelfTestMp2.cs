@@ -9,7 +9,7 @@ namespace HideAndSeekMonster
     /// <summary>
     /// Second two-player self test ("--hns-selftest host2" + "client", tools/selftest-mp.ps1 -Test host2): the OTHER
     /// player is the hunter and the host hides. Round 1: the other player as Bowtie (body, camera, tornado, attack on
-    /// the host, points). Round 2: Classic – start weapon infinite, second gun limited, a shot that hits, 2 shots for the
+    /// the host, points). Round 2: Classic – start weapon infinite, second gun limited, a shot that hits, normal shots for the
     /// hider's tranq, hiders can't fire the hunter's gun. Shots go over the network (item toggle, like pressing E).
     /// </summary>
     public partial class HideAndSeekManager
@@ -54,6 +54,8 @@ namespace HideAndSeekMonster
                 }
                 case "attack":
                 {
+                    RepCheck("cl-stands", !LocalTumbling(), $"the monster still stands after its own tornado (knocked over: {LocalTumbling()})");
+                    yield return StStandUp();
                     var log = new List<string>();
                     var grabber = Compat.Static("PhysGrabber", "instance");
                     for (int i = 0; i < 10 && IsAlive(StOther()); i++)
@@ -161,6 +163,7 @@ namespace HideAndSeekMonster
             yield return WaitUntil(() => _tornados.Count == 0, 12f);
             yield return new WaitForSeconds(1f);
             if (item != null) PhotonNetwork.Destroy(item);
+            yield return StStandUp(); // the tornado may have flung us away as a ragdoll
             HealLocalFull();
             yield return new WaitForSeconds(1f);
 
@@ -235,9 +238,9 @@ namespace HideAndSeekMonster
             left = gun2.GetComponentInChildren<ItemBattery>().batteryLife;
             Check("mp2-secondgun", StShots - s0 >= 5 && StShots - s0 <= 17 && left < 1f, $"second gun: {StShots - s0} shots, then empty ({left:0} %)");
 
-            // the hider with the hunter's shotgun: nothing happens; with the tranq: 2 shots
+            // the hider with the hunter's shotgun: nothing happens; with the tranq: normal shots
             var tq = PhotonView.Find(tranqView);
-            foreach (var (pv, want, id) in new[] { (shot, 0, "mp2-hider-nofire"), (tq, 2, "mp2-hider-tranq") })
+            foreach (var (pv, want, id) in new[] { (shot, 0, "mp2-hider-nofire"), (tq, 5, "mp2-hider-tranq") })
             {
                 Compat.Set(pv.GetComponent<PhysGrabObject>(), "lastPlayerGrabbing", other); // wrestling the other way round
                 StPlaceGun(pv, PlayerPos(me) + Vector3.up * 1.8f + fwd * 1.5f, Vector3.up);
@@ -247,9 +250,48 @@ namespace HideAndSeekMonster
                 for (int i = 0; i < 5; i++) { toggle.ToggleItem(!toggle.toggleState, me.photonView.ViewID); yield return new WaitForSeconds(1.8f); }
                 Check(id, StShots - s0 == want, $"hider pulls the trigger of '{pv.name}' 5x: {StShots - s0} shots (expected {want})");
             }
+            // Extraction Tracker = hunter radar in the hider's hand
+            foreach (var pv in new[] { shot, gun2, tq }) if (pv != null) { pv.GetComponent<Rigidbody>().isKinematic = false; pv.transform.position += Vector3.right * 0.01f; }
+            yield return StCmd("pos");
+            yield return StStandUp();
+            TeleportLocal(TruckPosition() + Vector3.up * 0.1f); // free floor in front, whatever happened before
+            yield return new WaitForSeconds(1f);
+            yield return StHold("Item Extraction Tracker");
+            var held = _stHeld;
+            if (held != null) held.GetComponent<ItemToggle>().ToggleItem(true, me.photonView.ViewID);
+            yield return new WaitForSeconds(2f);
+            bool near = _tracked.Count == 1 && _tracked[0].Parts.Count > 0;
+            Compat.Call(Compat.Static("CameraAim", "Instance"), "SetPlayerAim", Quaternion.LookRotation(PlayerPos(Seeker) + Vector3.up - GameRefs.MainCamera.transform.position), true);
+            yield return new WaitForSeconds(0.3f);
+            Shot("hunter_radar");
+            yield return null;
+            Check("mp2-radar", held != null && near, $"extraction tracker in the hand {held != null}, hunter shown {near} ({(_tracked.Count > 0 ? _tracked[0].Parts.Count : 0)} parts, {Vector3.Distance(PlayerPos(Seeker), PlayerPos(me)):0} m away)");
+            StMouse(false);
+            yield return new WaitForSeconds(1f);
+            Check("mp2-radar-off", _tracked.Count == 0, "tracker let go: nothing shown");
+            if (held != null) PhotonNetwork.Destroy(held);
+
+            // roles swap: the guns of the hunter are taken away while they hide, and come back
             _stHoldRound = false;
             HostEnd(Winner.Aborted, false);
             yield return WaitUntil(() => !RoundActive, 10f);
+            for (int round = 3; round <= 4; round++)
+            {
+                yield return new WaitForSeconds(1.5f);
+                bool otherHunts = round == 4;
+                _selectedViewId = otherHunts ? other.photonView.ViewID : me.photonView.ViewID;
+                HostStartRound();
+                yield return WaitUntil(() => RoundActive && Phase == Phase.Hiding, 10f);
+                _stHoldRound = true;
+                yield return new WaitForSeconds(7f);
+                bool shotThere = OwnedBy(shotgun, otherActor, out _), gunThere = OwnedBy(handgun, otherActor, out _), tranqThere = OwnedBy(tranq, LocalActor, out _);
+                int inWorld = Object.FindObjectsOfType<ItemAttributes>().Count(a => a.item == ItemOf(shotgun) || a.item == ItemOf(handgun));
+                Check(otherHunts ? "mp2-swap-back" : "mp2-swap-away", shotThere == otherHunts && gunThere == otherHunts && tranqThere && inWorld == (otherHunts ? 2 : 0),
+                    $"{(otherHunts ? "hunter again" : "now hider")}: shotgun {shotThere}, gun {gunThere}, in the level {inWorld} (expected {(otherHunts ? 2 : 0)}); the host keeps the tranq {tranqThere}; waiting {_stash.Count}");
+                _stHoldRound = false;
+                HostEnd(Winner.Aborted, false);
+                yield return WaitUntil(() => !RoundActive, 10f);
+            }
         }
     }
 }

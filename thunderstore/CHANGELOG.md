@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.1.14 (beta) – new rules
+New **How To Play** (21 pages) and new Swarm drawings (Gnomes, Bangers) by Flyguy – and the rules that go with them:
+- **New item gallery:** tranq, pulse pistol, stun / pulse grenades, pulse mine, zap trap and leaf blower are for both
+  roles now. Walkies, Defibro, both trackers and the POCKET C.A.R.T. are for hiders only, explosives for the hunter only.
+- **Valuable Tracker = trap scanner:** shows all harmful valuables as white shapes through walls, infinite range.
+- **Extraction Tracker = hunter radar:** shows the hunter through walls within 25 m. Both trackers drain their battery
+  three times as fast.
+- The hunter can't grab the **Defibro** and the **walkies**.
+- **Upgrades** from the item picker work right away.
+- Owned items that don't fit the new role are **put away until the roles swap** back (instead of lying in the truck).
+- Fix: for everyone but the host, items lying around pushed the third-person camera closer as if they were walls.
+- Fix: a hider flung around by the Bowtie's own tornado no longer knocks the Bowtie over.
+- Tranq and pulse pistol have their normal ammo for everyone – no 2 shot limit for hiders any more.
+
 ## 2.1.13 (beta)
 - Classic mode: the hunter's **start weapon has infinite uses** for the round – also if it is a gun. A gun as second
   item still has limited ammo.

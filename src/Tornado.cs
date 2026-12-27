@@ -35,7 +35,13 @@ namespace HideAndSeekMonster
         {
             var rb = c != null ? c.GetComponentInParent<Rigidbody>() : null;
             var o = rb != null ? rb.GetComponent<PhysGrabObject>() : null;
-            if (o == null || o.isEnemy || o.isPlayer || o.isCart) return false;
+            if (o == null || o.isEnemy || o.isCart) return false;
+            // a hider whirled around / flung by it: their ragdoll must not knock the monster over either
+            if (o.isPlayer)
+            {
+                var victim = o.GetComponent<PlayerTumble>();
+                return victim != null && victim.playerAvatar != null && _tornadoVictims.TryGetValue(victim.playerAvatar, out float safe) && Time.time < safe;
+            }
             if (InAnyTornado(rb) || (_tornadoFlung.TryGetValue(rb, out float until) && Time.time < until)) return true;
             // only the host knows what is caught: on other PCs the items inside the tornado count
             return !IsHost && _tornados.Any(t => InsideTornado(rb, t));
@@ -53,8 +59,23 @@ namespace HideAndSeekMonster
             foreach (var rb in things) _tornadoFlung[rb] = Time.time + 2f;
         }
 
+        private readonly Dictionary<PlayerAvatar, float> _tornadoVictims = new Dictionary<PlayerAvatar, float>(); // -> safe until
+
+        /// <summary>Every PC: remember which knocked-over hiders the tornado has in its grip (and for 4 s after it).</summary>
+        private void NoteTornadoVictims()
+        {
+            foreach (var h in AliveHiders())
+            {
+                var tumble = h.tumble;
+                if (tumble == null || !Compat.Get<bool>(tumble, "isTumbling")) continue;
+                Vector3 at = tumble.transform.position;
+                if (_tornados.Any(t => FlatDistance(at, t.Pos) <= Abilities.TornadoCatchRange + 2f && Mathf.Abs(at.y - t.Pos.y) < 6f)) _tornadoVictims[h] = Time.time + 4f;
+            }
+        }
+
         private void TornadoTick()
         {
+            if (_tornados.Count > 0) NoteTornadoVictims();
             for (int i = _tornados.Count - 1; i >= 0; i--)
             {
                 var t = _tornados[i];

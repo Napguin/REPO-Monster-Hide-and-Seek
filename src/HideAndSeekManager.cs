@@ -205,6 +205,7 @@ namespace HideAndSeekMonster
             Safe("session", SessionTick);
             Safe("owned items", HostOwnedItemsTick);
             Safe("after-round enemies", AfterRoundEnemiesTick);
+            Safe("trackers", TrackerTick);
             Safe("self test", SelfTestTick);
 
             if (CursorWanted)
@@ -872,6 +873,7 @@ namespace HideAndSeekMonster
         /// Real position of a player. For other players R.E.P.O. moves the networked client position,
         /// the avatar's root transform can lag behind or stay put.
         /// </summary>
+        internal static Vector3 PlayerPosition(PlayerAvatar p) => PlayerPos(p);
         private static Vector3 PlayerPos(PlayerAvatar p)
         {
             if (p == null) return Vector3.zero;
@@ -1123,10 +1125,6 @@ namespace HideAndSeekMonster
                         }
                         Send(MsgMonsterSet, chosen);
                         break;
-                    case MsgItemLock:
-                        if (!SenderIsMaster(sender)) return;
-                        OnItemLock((int[])data[2]);
-                        break;
                     case MsgBashStop:
                         if (!SenderIsSeeker(sender)) return;
                         OnBashStop();
@@ -1267,6 +1265,7 @@ namespace HideAndSeekMonster
             _specialReadyAt = 0f;
             _laserEndTime = -1f;
             ClearAbilities();
+            ClearTrackers();
             _hiderViewIds.Clear();
             foreach (var h in hiders) _hiderViewIds.Add(h);
             _thirdPerson = Plugin.ThirdPerson.Value;
@@ -1277,8 +1276,6 @@ namespace HideAndSeekMonster
             _freeItemTaken = false; _startWeaponTaken = false; _freePickOpen = false;
             _hostFreeItemGiven.Clear(); _hostStartWeaponGiven.Clear();
             _startWeaponViews.Clear(); _startWeaponObjects.Clear();
-            _lockedItems.Clear();
-            ResetPistolShots();
             Later(1f, () => { if (CanPickFreeItem) Banner(L.FreeItemPress, new Color(0.4f, 0.7f, 1f), 4f); });
             _phaseEndTime = Time.time + hide;
             _pickEndAt = 0f;
@@ -1398,6 +1395,7 @@ namespace HideAndSeekMonster
         // freed after everything else ran (LateUpdate) and right before our menu is drawn (OnGUI).
         private void LateUpdate()
         {
+            Safe("tracker shapes", DrawTrackedShapes);
             if (CursorWanted) ShowCursor();
         }
 
@@ -1472,6 +1470,7 @@ namespace HideAndSeekMonster
             }
 
             if (Time.time < _resultsUntil && _sbNames.Length > 0) DrawResults(sw, sh, u);
+            try { DrawTrackedMarkers(u); } catch (System.Exception ex) { _lastError = "trackers: " + ex.Message; }
             try { DrawRevealSurvivors(u); } catch (System.Exception ex) { _lastError = "reveal: " + ex.Message; }
             try { DrawInspect(sw, u); } catch (System.Exception ex) { _lastError = "inspect: " + ex.Message; }
             try { DrawPick(sw, u); } catch (System.Exception ex) { _lastError = "pick: " + ex.Message; }

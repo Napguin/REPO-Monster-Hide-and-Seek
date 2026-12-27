@@ -193,6 +193,7 @@ namespace HideAndSeekMonster
         {
             if (c == null) return false;
             if (c.attachedRigidbody != null && !c.attachedRigidbody.isKinematic) return false; // props
+            if (c.GetComponentInParent<PhysGrabObject>() != null) return false; // items / valuables are kinematic on every PC but the host's
             var local = GameRefs.LocalAvatar;
             if (local != null && c.transform.root == local.transform.root) return false;
             if (PlayerController.instance != null && c.transform.root == PlayerController.instance.transform.root) return false;
@@ -212,16 +213,9 @@ namespace HideAndSeekMonster
             // A thin ray as well: sphere casts can slip past thin ceilings at grazing angles.
             foreach (var h in Physics.RaycastAll(from, dir, max, ~0, QueryTriggerInteraction.Ignore))
                 if (h.distance > 0f && IsLevel(h.collider)) best = Mathf.Min(best, h.distance);
-            var local = GameRefs.LocalAvatar;
             foreach (var h in Physics.SphereCastAll(from, 0.25f, dir, max, ~0, QueryTriggerInteraction.Ignore))
             {
-                if (h.collider == null || h.distance <= 0f) continue;
-                if (h.collider.attachedRigidbody != null && !h.collider.attachedRigidbody.isKinematic) continue; // props
-                if (local != null && h.collider.transform.root == local.transform.root) continue;
-                if (PlayerController.instance != null && h.collider.transform.root == PlayerController.instance.transform.root) continue;
-                if (h.collider.GetComponentInParent<PlayerAvatar>() != null) continue;
-                if (h.collider.GetComponentInParent<PlayerController>() != null) continue;
-                if (h.collider.GetComponentInParent<MonsterVisual>() != null) continue;
+                if (h.distance <= 0f || !IsLevel(h.collider)) continue;
                 best = Mathf.Min(best, h.distance);
             }
             return best;

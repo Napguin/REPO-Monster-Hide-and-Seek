@@ -10,7 +10,7 @@ damit Updates funktionieren), Anzeige-Name „R.E.P.O. Hide 'n Seek“.
 - Mittester: SongoCat, MadKitKat, Looley18, Stewberryicetea (Special thanks).
 
 ## Stand (Übergabe aus der Cloud-Sitzung)
-- **Live auf Thunderstore:** 2.1.0. **Aktuelle Beta:** 2.1.13 (`test-builds/HideAndSeekMonster-2.1.13-beta.zip`).
+- **Live auf Thunderstore:** 2.1.0. **Aktuelle Beta:** 2.1.14 (`test-builds/HideAndSeekMonster-2.1.14-beta.zip`).
 - Die Betas seit 2.1.1 sind durch den automatischen Selbsttest gelaufen (solo + zwei Fenster), aber noch **nicht von
   Menschen in einer echten Runde** getestet. Testliste (Artifact mit Häkchen, Napguin hat Zugriff):
   https://claude.ai/artifact/B69boJr4k9tDXrm5nc6wkk
@@ -57,13 +57,15 @@ dotnet build -c Release
 - Paket: `./pack.sh` oder manuell stagen: `thunderstore/{manifest.json,icon.png,README.md,CHANGELOG.md}` +
   `BepInEx/plugins/HideAndSeekMonster/HideAndSeekMonster.dll`, dann `zip -9`.
 - Bilder: `tools/make_showcase.py` erzeugt `showcase/` und `howtoplay/` (eingebettete Ressourcen) aus `pictures/`.
-  How-To-Play-Seiten heißen `Repo_hide_n_seek_rulz_finalized<N>.png` (N = Seitenreihenfolge, aktuell 19 Seiten).
+  How-To-Play-Seiten heißen `Repo_hide_n_seek_rulz_finalized<N>.png` (N = Seitenreihenfolge, aktuell 21 Seiten).
+  Das Skript speichert je nach Pillow-Version alle Bilder neu – unveränderte vor dem Commit zurücksetzen.
 
 ## Architektur (src/)
 - `HideAndSeekManager.cs` – Kern: Runde, Phasen (Hiding → Hunting), Netzwerk (Photon RaiseEvent, EventCode 147,
   `data[0]` = Nachrichtentyp, Argumente ab `data[2]`), Host-Logik, Punkte, IMGUI, Eingaben.
 - `PickPhase.cs` – Item-Zeit am Rundenstart (60 s, J = fertig/überspringen). `ItemRules.cs` – Item-Rollen nach der
-  Item-Galerie (`RoleOf`: Hiders/Hunter/Both), Picker (Taste I), Waffenverbot, Pistolen-Schüsse.
+  Item-Galerie (`RoleOf`: Hiders/Hunter/Both), Picker (Taste I), Waffenverbot, Greifverbot des Jägers (Defibro, Walkies).
+  `Trackers.cs` – Fallen-Scanner / Jäger-Radar (weiße Umrisse durch Wände).
   `ItemListsSync.cs` – Host schickt Picker-Listen als Fallback. `ClassicMode.cs` – Classic-Modus, Item-Besitz,
   zurückgeben/verbraucht (`_ownedSeenMap`), Auto-Inventar (`EquipWhenReady`), Batterie-Patches.
 - `AfterRound.cs` + `NextRound.cs` – nach der Runde: Wiederbeleben, 60 s Verstecke anschauen (Hider markiert,
@@ -80,7 +82,7 @@ dotnet build -c Release
   `Showcase.cs` (Monster Showcase + How To Play), `Lang.cs` (DE/EN-Texte), `UiUtil.cs` (nur vertikales Scrollen,
   Welt→GUI mit Letterbox).
 - `SelfTest.cs` – automatischer Selbsttest (Solo-Spiel aus dem Hauptmenü, Checks, Screenshots, Spiel beenden).
-  `SelfTestMp2.cs` – Mitspieler als Monster / Classic-Jäger (`-Test host2`). `SelfTestMp.cs` – Zwei-Spieler-Selbsttest (Host = Monster steuert, Hider-Fenster führt Befehle aus).
+  `SelfTestRules.cs` – Regeln der How-To-Play-Seiten (kurz: `--hns-selftest rules`). `SelfTestMp2.cs` – Mitspieler als Monster / Classic-Jäger (`-Test host2`). `SelfTestMp.cs` – Zwei-Spieler-Selbsttest (Host = Monster steuert, Hider-Fenster führt Befehle aus).
 - Belegte Nachrichtentypen: 1–34 (u. a. 30 Inspect, 31 Pick, 32 ItemLists, 33 Revived, 34 SelfTest). Neue ab 35.
 
 ## Gelernte Fallstricke
@@ -101,14 +103,15 @@ dotnet build -c Release
   melden – mehrere frühere „OK“ waren wertlos, weil sie nur simuliert oder gar nichts geprüft haben.
 
 - Energie-Regel (Regelseite, von Napguin bestätigt): Nahkampf unendlich, **Startwaffe des Classic-Jägers
-  unendlich (auch Guns)**, andere Guns begrenzte Munition ohne Nachladen, Tranq/
-  Pulse der Hider 2 Schuss, Stäbe/Drohnen usw. normale Batterie (`KeepsEnergy`); Rundenstart lädt alles auf.
+  unendlich (auch Guns)**, andere Guns begrenzte Munition ohne Nachladen
+  (auch Tranq/Pulse, keine 2-Schuss-Regel mehr), Stäbe/Drohnen usw. normale Batterie (`KeepsEnergy`); Rundenstart lädt alles auf.
 
 - Beim Rangeln halten zwei Spieler dieselbe Gun – wer schießt, steht in `ItemToggle.playerTogglePhotonID` (`ShooterOf`).
 - Beim Hosten öffnet das Spiel ein Passwort-Fenster und wartet; der Selbsttest bestätigt es selbst.
 
 ## Offene Fragen / Ideen
-- Punkte für Überlebende: How-To-Play-Seite sagt „3 Punkte“, Mod gibt „Anzahl Hider“ – noch nicht entschieden.
+- Entschieden von Napguin (weicht von den How-To-Play-Seiten ab): Überlebende bekommen „Anzahl Hider“ Punkte statt 3; der
+  Jäger darf die Karte weiterhin nicht benutzen; der Classic-Jäger darf mit einer Gun starten.
 - Nexus Mods: ZIP ohne Thunderstore-Dateien (nur `BepInEx/plugins/HideAndSeekMonster/…dll`), Beschreibung als BBCode –
   angeboten, noch nicht gemacht.
 - Ko-fi-Link für die READMEs fehlt noch.

@@ -37,24 +37,6 @@ namespace HideAndSeekMonster
             Plugin.Log.LogInfo("[Classic] round in classic mode");
         }
 
-        // ---- weapons parked in the truck (every PC) ----
-        private const int MsgItemLock = 29;
-        private static readonly HashSet<int> _lockedItems = new HashSet<int>();
-        private void OnItemLock(int[] ids) { _lockedItems.Clear(); if (ids != null) foreach (var i in ids) _lockedItems.Add(i); }
-
-        /// <summary>Weapons in the sense of the rules: guns (except tranq / pulse), melee, cart cannons, explosive grenades / mines.</summary>
-        internal static bool IsWeaponItem(Item it)
-        {
-            if (it == null) return false;
-            if (IsBannedWeapon(it)) return true;
-            if (it.itemType == SemiFunc.itemType.grenade || it.itemType == SemiFunc.itemType.mine)
-            {
-                string n = ((it.itemName ?? "") + " " + it.name).ToLowerInvariant();
-                return n.Contains("explosive") || n.Contains("duct") || n.Contains("human");
-            }
-            return false;
-        }
-
         /// <summary>Gone items that are given back: weapons and explosives (grenades, mines) – never used-up upgrades,
         /// health packs, orbs, drones etc.</summary>
         private static bool ComesBackWhenGone(Item it)
@@ -72,8 +54,8 @@ namespace HideAndSeekMonster
         /// <summary>
         /// Rules: melee weapons have infinite uses during a round, and so has the classic hunter's start weapon (melee or
         /// gun). Every other gun has limited ammo – it uses up its battery like in the game
-        /// and is full again at the next round start. The hiders' tranq / pulse pistol
-        /// is limited to 2 shots instead (ItemRules), so its battery doesn't count. Staffs, drones … are normal items.
+        /// and is full again at the next round start. Staffs,
+        /// drones … are normal items.
         /// </summary>
         internal static bool KeepsEnergy(Component c)
         {
@@ -81,8 +63,7 @@ namespace HideAndSeekMonster
             if (mgr == null || !mgr.RoundActive || c == null) return false;
             var it = ItemOf(c);
             if (it == null) return false;
-            if (it.itemType == SemiFunc.itemType.melee || IsHandedStartWeapon(c)) return true;
-            return PistolRuleActive(c) && mgr.IsHiderAvatar(ShooterOf(c));
+            return it.itemType == SemiFunc.itemType.melee || IsHandedStartWeapon(c);
         }
 
         // the classic hunter's start weapon of this round (every PC; singleplayer items have no network id)
@@ -201,13 +182,12 @@ namespace HideAndSeekMonster
             if (held == null) return;
             var it = ItemOf(held);
             var pv = held.GetComponent<PhotonView>();
-            bool locked = pv != null && _lockedItems.Contains(pv.ViewID);           // a hider's weapon parked in the truck
             bool hiderMelee = it != null && it.itemType == SemiFunc.itemType.melee && LocalHider(out _)
                               && (_roundClassic || IsHunterItemForLocalHider(held)); // rules: hiders may not use melee
-            if (!locked && !hiderMelee) return;
+            if (!hiderMelee) return;
             Compat.Call(grabber, "ReleaseObject", pv != null ? pv.ViewID : -1, 0.5f);
             Compat.Set(grabber, "grabDisableTimer", 0.3f);
-            if (Time.time >= _banMsgAt) { _banMsgAt = Time.time + 2f; Banner(locked ? L.ItemLockedInTruck : L.HunterMeleeNo, new Color(1f, 0.4f, 0.3f), 1.5f); }
+            if (Time.time >= _banMsgAt) { _banMsgAt = Time.time + 2f; Banner(L.HunterMeleeNo, new Color(1f, 0.4f, 0.3f), 1.5f); }
         }
 
         // ---- used up vs. left behind ----
@@ -279,7 +259,7 @@ namespace HideAndSeekMonster
         private void HostReturnOwnedItems()
         {
             int n = 0, respawned = 0;
-            var locked = new List<int>();
+            int stashed = 0;
             foreach (var kv in _itemOwner.ToList())
             {
                 var pv = PhotonView.Find(kv.Key);
@@ -301,6 +281,7 @@ namespace HideAndSeekMonster
                     var sm = StatsManager.instance;
                     if (sm == null || sm.itemDictionary == null || !sm.itemDictionary.TryGetValue(key, out var it) || it?.prefab == null) continue;
                     if (usedUp && !ComesBackWhenGone(it)) { Plugin.Log.LogInfo($"[Items] '{key}' was used up – it doesn't come back"); continue; }
+                    if (!AllowedForRole(it, owner)) { _stash.Add((kv.Value, key)); stashed++; continue; }
                     Vector3 fw = owner.transform.forward; fw.y = 0; if (fw.sqrMagnitude < 0.01f) fw = Vector3.forward;
                     var go = SpawnPrefabAt(ItemLabel(key), it.prefab, PlayerPos(owner) + fw.normalized * 1.2f + Vector3.up * (1f + 0.3f * n), true);
                     HostRegisterOwner(go, kv.Value, key);
@@ -309,19 +290,61 @@ namespace HideAndSeekMonster
                 }
                 Vector3 f = owner.transform.forward; f.y = 0; if (f.sqrMagnitude < 0.01f) f = Vector3.forward;
                 Vector3 pos = PlayerPos(owner) + f.normalized * 1.2f + Vector3.up * (1f + 0.3f * n);
-                // rules: weapons owned by hiders stay in the truck this round and can't be used by anyone
-                if (owner != Seeker && IsWeaponItem(ItemOf(pv)))
+                // rules: owned items players shouldn't have for their role get removed until roles swap
+                if (_hostItemKey.TryGetValue(kv.Key, out string ownKey) && !AllowedForRole(ItemOf(pv), owner))
                 {
-                    pos = TruckPosition() + Quaternion.Euler(0, locked.Count * 40f, 0) * Vector3.forward * 1.2f + Vector3.up * (1f + 0.2f * locked.Count);
-                    locked.Add(kv.Key);
+                    _stash.Add((kv.Value, ownKey));
+                    stashed++;
+                    ForgetOwned(kv.Key);
+                    StartCoroutine(HostTakeAway(pv));
+                    continue;
                 }
                 var rb = pv.GetComponent<Rigidbody>();
                 if (rb != null) { rb.position = pos; rb.velocity = Vector3.zero; }
                 pv.transform.position = pos;
                 n++;
             }
-            Send(MsgItemLock, locked.ToArray());
-            if (n > 0) Plugin.Log.LogInfo($"[Items] {n} item(s) returned to their owners ({respawned} spawned new, {locked.Count} hider weapon(s) parked in the truck)");
+            // the role fits again: back from the stash
+            foreach (var s in _stash.ToList())
+            {
+                var owner = AvatarOfActor(s.actor);
+                var it = StatsManager.instance != null && StatsManager.instance.itemDictionary.TryGetValue(s.key, out var found) ? found : null;
+                if (owner == null || it == null || !AllowedForRole(it, owner)) continue;
+                _stash.Remove(s);
+                Vector3 fw = owner.transform.forward; fw.y = 0; if (fw.sqrMagnitude < 0.01f) fw = Vector3.forward;
+                var go = SpawnPrefabAt(ItemLabel(s.key), it.prefab, PlayerPos(owner) + fw.normalized * 1.2f + Vector3.up * (1f + 0.3f * n), true);
+                HostRegisterOwner(go, s.actor, s.key);
+                n++; respawned++;
+            }
+            if (n > 0 || stashed > 0) Plugin.Log.LogInfo($"[Items] {n} item(s) returned to their owners ({respawned} spawned new), {stashed} put away until the roles swap ({_stash.Count} waiting)");
+        }
+
+        // host: items their owner can't have in the current role (a hider's gun, a hunter's Defibro …)
+        private readonly List<(int actor, string key)> _stash = new List<(int, string)>();
+
+        /// <summary>Host: takes an item out of the round – out of the inventory first, so the slot isn't left broken.</summary>
+        private System.Collections.IEnumerator HostTakeAway(PhotonView pv)
+        {
+            var eq = pv.GetComponent<ItemEquippable>();
+            if (eq != null && eq.IsEquipped())
+            {
+                eq.RequestUnequip();
+                for (float t = 0f; t < 3f && eq != null && eq.IsEquipped(); t += 0.1f) yield return new WaitForSeconds(0.1f);
+                yield return new WaitForSeconds(0.6f); // the unequip animation on the owner's PC
+            }
+            if (pv == null) yield break;
+            if (SemiFunc.IsMultiplayer()) PhotonNetwork.Destroy(pv.gameObject);
+            else Destroy(pv.gameObject);
+        }
+
+        /// <summary>Host: an upgrade from the picker is used for its player right away (same way as pressing the use key).</summary>
+        private System.Collections.IEnumerator HostApplyUpgrade(GameObject go, PlayerAvatar who)
+        {
+            yield return new WaitForSeconds(0.6f); // let it spawn on every PC
+            var toggle = go != null ? go.GetComponent<ItemToggle>() : null;
+            if (toggle == null || who == null) yield break;
+            toggle.ToggleItem(true, who.photonView.ViewID);
+            Plugin.Log.LogInfo($"[Items] upgrade '{go.name}' used for {NameOf(who)}");
         }
     }
 

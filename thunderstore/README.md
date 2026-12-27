@@ -107,22 +107,29 @@ Normal enemies are despawned while a round is running (can be turned off).
 
 ### Items
 Every player picks 1 free item at round start (item time, **I** key), following the item gallery in How To Play:
-- **Hiders:** tranq and pulse pistol, stun grenade, pulse grenade and mine, leaf blower, plus the shared items.
-- **Monster:** every item except guns, melee weapons and the defibrillator.
-- **Classic hunter:** a start weapon of choice, then every item except the defibrillator.
-- **Shared:** duck bucket, walkie talkie, bridge, POCKET C.A.R.T., med-kit, defibrillator (hiders), orbs, drones, staffs, upgrades.
+- **Both:** tranq and pulse pistol, stun grenade, pulse grenade and mine, zap trap, duck bucket, bridge, med-kit, orbs,
+  drones, leaf blower, staffs, upgrades.
+- **Hiders only:** semibot walkies, Defibro, Extraction Tracker, Valuable Tracker, POCKET C.A.R.T.
+- **Hunter only:** grenade, duct-tape grenade, human grenade, explosive mine – and in Classic mode guns and melee weapons.
+- Cart cannons and scouts are banned.
 
-Melee weapons and the classic hunter's start weapon have infinite uses, other guns limited ammo per round, the hiders'
-pistols 2 shots per round. Owned items
-come back to their owner at the next round start – unless they were used up.
+The item goes straight into the inventory, **upgrades work right away**. The hunter can't grab the Defibro and the walkies.
+
+**Trackers** get a new job during a round (both drain their battery three times as fast):
+- **Valuable Tracker = trap scanner:** shows all harmful valuables through walls, infinite range.
+- **Extraction Tracker = hunter radar:** shows the hunter through walls within 25 m.
+
+Melee weapons and the classic hunter's start weapon have infinite uses, all other guns limited ammo per round. Owned
+items come back to their owner at the next round start – unless they were used up. Items the owner can't have in the new
+role are **put away until the roles swap** back.
 
 ### Classic mode
 Switch it on in the F8 menu (`Round / Mode`). The hunter stays a normal player: while the others hide they press **I**
 and pick a **melee weapon or gun of choice** (it appears in front of them). The start weapon has infinite uses for
 the round; a gun as second item has limited ammo and can't be recharged until the next round. The hunter may then press **I** again for a second item. Hiders can't grab melee weapons, may wrestle
 guns but only fire the tranq / pulse pistol, and can't put the hunter's weapons into their inventory.
-Items handed out by the mod (start weapon, free items) go back to their owner at the start of the next round –
-weapons owned by a hider stay in the truck for that round and can't be used.
+Items handed out by the mod (start weapon, free items) go back to their owner at the start of the next round, or are put
+away until the owner is the hunter again.
 
 ### After the round
 Surviving hiders are shown to everyone, all dead players are revived and healed right where they are, and everyone
@@ -148,7 +155,7 @@ The round settings of the **host** are used for everyone.
 | Round / MapLevel | 0 | Level (map size) for new maps from the menu / map vote, 0 = keep current |
 | Round / Mode | Monster | Monster: hunter becomes a monster. Classic: hunter stays a player with a melee weapon of choice |
 | Round / FreeItem | true | Everyone – hiders and the monster – may take 1 free item at round start (I key); in Classic mode the hunter picks the start weapon first |
-| Round / BanWeapons | true | Monster mode: guns, melee weapons and cart cannons can't be grabbed (tranq / pulse pistol allowed, but only 2 shots per round and no recharging) |
+| Round / BanWeapons | true | Monster mode: guns, melee weapons and cart cannons can't be grabbed (tranq / pulse pistol allowed, limited ammo and no recharging) |
 | Round / AfterRound | true | Reveal survivors, revive + heal, truck, vote for seeker and map |
 | Round / PickSeconds | 60 | Round start: time to pick your item (I) before the hiding time starts – ends early when everyone is done (J = skip) |
 | Round / InspectSeconds | 60 | After a round: time to look at the hiding spots (majority vote with J skips it), 0 = none |

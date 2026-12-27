@@ -30,7 +30,7 @@ Nur einzelne Monster (ca. 1 Minute): `REPO.exe … --hns-selftest monsters:anima
 (`--hns-selftest host` / `client`). Der Host hostet, startet echte Runden als Monster und schickt dem Hider-Fenster
 Befehle (Nachrichtentyp 34). Ergebnis: `HideAndSeekSelfTest/host/report.txt` (+ `client/`), ca. 6 Minuten.
 Mit `-Test host2` ist der Mitspieler das Monster und danach der Classic-Jäger (ca. 4 Minuten, Ergebnis in `host2/`).
-Nur Waffen und Munition, solo: `--hns-selftest ammo` (ca. 2 Minuten).
+Nur Waffen und Munition, solo: `--hns-selftest ammo` (ca. 2 Minuten). Regeln, Trackers, Seiten: `--hns-selftest rules`.
 
 ## Thunderstore-Paket
 ```bash

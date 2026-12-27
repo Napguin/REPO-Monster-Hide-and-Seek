@@ -38,7 +38,7 @@ namespace HideAndSeekMonster
             _ownedUsed.Clear();
             _ownedMissing.Clear();
             MapChanging = false;
-            _lockedItems.Clear();
+            _stash.Clear();
             _nextSeekerKey = null;
             _selectedViewId = -1;
             CancelAfterRound();

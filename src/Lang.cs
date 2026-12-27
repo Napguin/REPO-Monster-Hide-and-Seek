@@ -9,6 +9,8 @@ namespace HideAndSeekMonster
         public static string OnlyInLevel => De ? "Runden können nur in einem Level gestartet werden." : "Rounds can only be started inside a level.";
         public static string ChooseSeeker => De ? "Wer ist der Seeker (Monster)?" : "Who is the seeker (monster)?";
         public static string Random => De ? "Zufällig" : "Random";
+        public static string Hunter => De ? "JÄGER" : "HUNTER";
+        public static string HunterNoGrab => De ? "Defibro und Walkies sind nur für Hider!" : "Defibro and walkies are for hiders only!";
         public static string LevelLoading => De ? "Das Level lädt noch – gleich nochmal versuchen" : "The level is still loading – try again in a moment";
         public static string PickStart => De ? "Sucht euch euer Item aus! [I]" : "Pick your item! [I]";
         public static string PickOver => De ? "Item-Zeit vorbei – jetzt verstecken!" : "Item time over – go hide!";
@@ -283,7 +285,6 @@ namespace HideAndSeekMonster
         public static string StartWeaponPress => De ? "Drück I und wähl deine Startwaffe!" : "Press I and pick your start weapon!";
         public static string StartWeaponTitle => De ? "Deine Startwaffe" : "Your start weapon";
         public static string StartWeaponHint => De ? "Nahkampf- oder Schusswaffe deiner Wahl (in dieser Runde unendlich benutzbar). Danach nochmal I für ein zweites Item." : "Melee weapon or gun of your choice (infinite uses this round). Then press I again for a second item.";
-        public static string ItemLockedInTruck => De ? "Diese Waffe bleibt diese Runde im Truck!" : "This weapon stays in the truck this round!";
         public static string HiderNoFire => De ? "Hider dürfen nur Tranq- und Pulse-Pistole abfeuern!" : "Hiders may only fire the tranq and pulse pistol!";
         public static string HunterExtraPress => De ? "Drück nochmal I für ein zweites Item!" : "Press I again for a second item!";
         public static string HunterMeleeNo => De ? "Hider dürfen keine Nahkampfwaffen greifen!" : "Hiders can't grab melee weapons!";
@@ -313,7 +314,7 @@ namespace HideAndSeekMonster
             }
         }
         public static string FreeItemTitle => De ? "Gratis-Item für diese Runde" : "Free item for this round";
-        public static string FreeItemHint => De ? "Wähle 1 Item – es erscheint vor dir. Nur Items, die Hider benutzen dürfen." : "Pick 1 item – it appears in front of you. Only items hiders are allowed to use.";
+        public static string FreeItemHint => De ? "Wähle 1 Item – es landet im Inventar, Upgrades wirken sofort. Nur Items, die deine Rolle benutzen darf." : "Pick 1 item – it goes into your inventory, upgrades work right away. Only items your role may use.";
         public static string FreeItemTake => De ? "Nehmen" : "Take";
         public static string FreeItemPress => De ? "Drück I für dein Gratis-Item!" : "Press I for your free item!";
         public static string WeaponBanned => De ? "Waffen sind im Monster-Modus verboten!" : "Weapons are banned in Monster mode!";

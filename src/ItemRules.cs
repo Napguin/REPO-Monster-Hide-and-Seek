@@ -43,9 +43,29 @@ namespace HideAndSeekMonster
             return b;
         }
 
+        /// <summary>Rules: the hunter can't grab the Defibro and the walkie talkies (both modes).</summary>
+        private void HunterGrabBan()
+        {
+            if (!RoundActive || Seeker == null || !GameRefs.IsLocal(Seeker)) return;
+            var grabber = PhysGrabber.instance;
+            var held = grabber != null ? grabber.grabbedPhysGrabObject : null;
+            if (held == null) return;
+            var it = ItemOf(held);
+            bool walkie = IsWalkie(it) || held.GetComponent<ItemWalkieTalkie>() != null || held.GetComponent<ItemWalkieBox>() != null;
+            if (!walkie && !(it != null && IsDefibrillator(it))) return;
+            var pv = held.GetComponent<Photon.Pun.PhotonView>();
+            Compat.Call(grabber, "ReleaseObject", pv != null ? pv.ViewID : -1, 0.5f);
+            Compat.Set(grabber, "grabDisableTimer", 0.3f);
+            if (Time.time < _banMsgAt) return;
+            _banMsgAt = Time.time + 2f;
+            Banner(L.HunterNoGrab, new Color(1f, 0.4f, 0.3f), 1.5f);
+            Plugin.Log.LogInfo($"[Rules] hunter let go of: {held.name}");
+        }
+
         /// <summary>Per frame on every PC: let go of a banned weapon the local player grabbed.</summary>
         private void WeaponBanTick()
         {
+            HunterGrabBan();
             if (!RoundActive || !_roundBanWeapons) return;
             var grabber = Compat.Static("PhysGrabber", "instance") as PhysGrabber;
             if (grabber == null) return;
@@ -91,27 +111,26 @@ namespace HideAndSeekMonster
             string n = ((it.itemName ?? "") + " " + it.name).ToLowerInvariant();
             if (n.Contains("scout")) return ItemRole.None;                 // not in the gallery
             if (IsCartCannon(it)) return ItemRole.None;                    // cart cannons are banned
+            // blue: only for hiders
+            if (IsDefibrillator(it) || IsWalkie(it) || n.Contains("valuable tracker") || n.Contains("extraction tracker")) return ItemRole.Hiders;
+            if (n.Contains("cart")) return n.Contains("small") || n.Contains("pocket") ? ItemRole.Hiders : ItemRole.None; // only the POCKET C.A.R.T.
             switch (it.itemType)
             {
                 case SemiFunc.itemType.power_crystal:
                 case SemiFunc.itemType.vehicle:
                     return ItemRole.None;
-                case SemiFunc.itemType.cart:
-                    return n.Contains("small") || n.Contains("pocket") ? ItemRole.Both : ItemRole.None; // only the POCKET C.A.R.T.
                 case SemiFunc.itemType.melee:
                     return ItemRole.Hunter;                                 // f-pan, sword, prod-z, sledge, bat, hammer, whip
                 case SemiFunc.itemType.gun:
-                    // tranq + pulse pistol: hiders; every other gun: hunter
-                    return n.Contains("tranq") || n.Contains("shockwave") || n.Contains("pulse") ? ItemRole.Hiders : ItemRole.Hunter;
+                    // tranq + pulse pistol: both; every other gun: hunter
+                    return n.Contains("tranq") || n.Contains("shockwave") || n.Contains("pulse") ? ItemRole.Both : ItemRole.Hunter;
             }
-            // no-damage things: hiders (stun grenade / mine, pulse grenade / mine, leaf blower)
-            if (n.Contains("stun") || n.Contains("shockwave") || n.Contains("pulse") || n.Contains("leaf") || n.Contains("blower"))
-                return ItemRole.Hiders;
-            // damage: hunter (grenade, duct-tape grenade, human grenade, explosive mine, zap trap)
-            if (n.Contains("explosive") || n.Contains("duct") || n.Contains("human") || n.Contains("trap") || n.Contains("zap"))
-                return ItemRole.Hunter;
-            return ItemRole.Both; // duck bucket, walkie talkie, bridge, cart, med-kit, defibrillator, orbs, drones, staffs, upgrades
+            // red: grenade, duct-tape grenade, human grenade, explosive mine
+            if (n.Contains("explosive") || n.Contains("duct") || n.Contains("human")) return ItemRole.Hunter;
+            return ItemRole.Both; // stun / pulse grenade + mine, zap trap, duck bucket, bridge, med-kit, orbs, drones, leaf blower, staffs, upgrades
         }
+
+        private static bool IsWalkie(Item it) => it != null && ((it.itemName ?? "") + " " + it.name).ToLowerInvariant().Contains("walkie");
 
         /// <summary>C.A.R.T. cannon and C.A.R.T. laser (banned). Game 0.5.4 lists them as guns (before: launcher) and
         /// uses "launcher" for the staffs – so the name decides.</summary>
@@ -140,13 +159,17 @@ namespace HideAndSeekMonster
             return r == ItemRole.Hiders || r == ItemRole.Both;
         }
 
-        /// <summary>Monster mode hunter: every item (the hiders' ones too) – except guns and melee weapons
-        /// (the tranq and pulse pistol are allowed).</summary>
+        /// <summary>Monster mode hunter: the shared items and the hunter's own ones – except guns and melee weapons.</summary>
         internal static bool AllowedForMonster(Item it)
         {
-            if (!Usable(it) || IsDefibrillator(it) || (IsGunOrMelee(it) && RoleOf(it) == ItemRole.Hunter)) return false;
-            return RoleOf(it) != ItemRole.None;
+            if (!Usable(it)) return false;
+            var r = RoleOf(it);
+            return r == ItemRole.Both || (r == ItemRole.Hunter && !IsGunOrMelee(it));
         }
+
+        /// <summary>May this player have this item in the running round?</summary>
+        private bool AllowedForRole(Item it, PlayerAvatar who) =>
+            who != Seeker ? AllowedFreeItemForHider(it) : _roundClassic ? AllowedHunterExtra(it) : AllowedForMonster(it);
 
         private System.Collections.Generic.List<string> FreeItemList()
         {
@@ -192,8 +215,8 @@ namespace HideAndSeekMonster
             return _hunterExtraList;
         }
 
-        /// <summary>Classic hunter's second item: every item – the hunter may take the hiders' ones too.</summary>
-        internal static bool AllowedHunterExtra(Item it) => Usable(it) && !IsDefibrillator(it) && RoleOf(it) != ItemRole.None;
+        /// <summary>Classic hunter's second item: the shared items and the hunter's own ones.</summary>
+        internal static bool AllowedHunterExtra(Item it) => Usable(it) && (RoleOf(it) == ItemRole.Both || RoleOf(it) == ItemRole.Hunter);
 
         private System.Collections.Generic.List<string> _monsterItemList;
         private System.Collections.Generic.List<string> MonsterItemList()
@@ -286,7 +309,8 @@ namespace HideAndSeekMonster
             if (startWeapon) _hostStartWeaponGiven.Add(actor);
             Vector3 f = who.transform.forward; f.y = 0; if (f.sqrMagnitude < 0.01f) f = Vector3.forward;
             var go = SpawnPrefabAt(ItemLabel(key), it.prefab, PlayerPos(who) + f.normalized * 1.2f + Vector3.up * 1f, true); // no message for the host
-            HostRegisterOwner(go, actor, key, startWeapon);
+            if (it.itemType == SemiFunc.itemType.item_upgrade) StartCoroutine(HostApplyUpgrade(go, who)); // rules: upgrades work right away
+            else HostRegisterOwner(go, actor, key, startWeapon);
             Plugin.Log.LogInfo($"[FreeItem] {NameOf(who)} gets '{key}'");
             return go;
         }
@@ -523,18 +547,6 @@ namespace HideAndSeekMonster
             if (GUI.Button(new Rect(r.x + 32 * u + bw, by, bw, 40 * u), L.Close + "  (I)", _chBtn)) _freePickOpen = false;
         }
 
-        // ---- tranq / pulse pistol: only 2 shots per round, no recharging (Monster mode with banned weapons) ----
-        private static readonly System.Collections.Generic.Dictionary<int, int> _pistolShots = new System.Collections.Generic.Dictionary<int, int>();
-        internal const int PistolShots = 2;
-
-        internal static bool PistolRuleActive(Component c)
-        {
-            var mgr = Instance;
-            if (mgr == null || !mgr.RoundActive || c == null) return false;
-            var attr = c.GetComponent<ItemAttributes>() ?? c.GetComponentInParent<ItemAttributes>();
-            return attr != null && attr.item != null && attr.item.itemType == SemiFunc.itemType.gun && !IsBannedWeapon(attr.item);
-        }
-
         /// <summary>Who holds this item right now (else who held it last).</summary>
         internal static PlayerAvatar HolderOf(Component c)
         {
@@ -558,22 +570,6 @@ namespace HideAndSeekMonster
 
         private bool IsHiderAvatar(PlayerAvatar p) => p != null && p != Seeker && p.photonView != null && _hiderViewIds.Contains(p.photonView.ViewID);
 
-        /// <summary>Called for every shot (on every PC). False = this pistol has no shots left.
-        /// Rules: a hider gets only 2 shots per tranq / pulse pistol per round (both modes); the hunter has no limit.</summary>
-        internal static bool PistolMayShoot(Component gun)
-        {
-            if (!PistolRuleActive(gun)) return true;
-            var mgr = Instance;
-            if (!mgr.IsHiderAvatar(ShooterOf(gun))) return true;
-            int id = gun.GetInstanceID();
-            _pistolShots.TryGetValue(id, out int n);
-            if (n >= PistolShots) return false;
-            _pistolShots[id] = n + 1;
-            return true;
-        }
-
-        private static void ResetPistolShots() => _pistolShots.Clear();
-
         /// <summary>Classic rules: hiders may grab / wrestle guns but only fire the tranq and pulse pistol.</summary>
         internal static bool HiderMayFire(Component gun, Photon.Pun.PhotonMessageInfo info)
         {
@@ -591,24 +587,22 @@ namespace HideAndSeekMonster
     }
 
     [HarmonyLib.HarmonyPatch(typeof(ItemGun), "ShootRPC")]
-    internal static class PistolShotLimitPatch
+    internal static class HiderFirePatch
     {
         private static bool Prefix(ItemGun __instance, Photon.Pun.PhotonMessageInfo _info)
         {
-            if (!HideAndSeekManager.HiderMayFire(__instance, _info)) return false;
-            return HideAndSeekManager.PistolMayShoot(__instance);
+            return HideAndSeekManager.HiderMayFire(__instance, _info);
         }
     }
 
     [HarmonyLib.HarmonyPatch(typeof(ItemBattery), "ChargeBattery")]
-    internal static class PistolNoRechargePatch
+    internal static class GunNoRechargePatch
     {
         private static bool Prefix(ItemBattery __instance)
         {
-            if (HideAndSeekManager.PistolRuleActive(__instance)) return false;
-            // Classic: guns have limited ammo – no recharging during a round
+            // guns (tranq and pulse pistol too) have limited ammo – no recharging during a round
             var mgr = HideAndSeekManager.Instance;
-            if (mgr != null && mgr.ClassicActive)
+            if (mgr != null && mgr.RoundActive)
             {
                 var attr = __instance.GetComponent<ItemAttributes>() ?? __instance.GetComponentInParent<ItemAttributes>();
                 if (attr != null && attr.item != null && attr.item.itemType == SemiFunc.itemType.gun) return false;

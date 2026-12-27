@@ -36,6 +36,7 @@ namespace HideAndSeekMonster
             else if (role == "client") StartCoroutine(StClientRun());
             else if (role != null && role.StartsWith("monsters")) StartCoroutine(StMonstersOnly());
             else if (role == "ammo") StartCoroutine(StAmmoOnly());
+            else if (role == "rules") StartCoroutine(StRulesOnly());
             else StartCoroutine(SelfTestRun());
         }
 
@@ -223,20 +224,16 @@ namespace HideAndSeekMonster
                 if (!Usable(it)) continue;
                 string nm = ((it.itemName ?? "") + " " + it.name).ToLowerInvariant();
                 var role = RoleOf(it);
-                ItemRole? want = null;
-                if (IsCartCannon(it)) { want = ItemRole.None; cannons++; }
-                else if (nm.Contains("staff")) want = ItemRole.Both;
-                else if (it.itemType == SemiFunc.itemType.gun) want = nm.Contains("tranq") || nm.Contains("pulse") || nm.Contains("shockwave") ? ItemRole.Hiders : ItemRole.Hunter;
-                else if (it.itemType == SemiFunc.itemType.melee) want = ItemRole.Hunter;
-                else if (it.itemType == SemiFunc.itemType.cart) want = nm.Contains("small") || nm.Contains("pocket") ? ItemRole.Both : ItemRole.None;
+                ItemRole want = GalleryRole(kv.Key, it);
+                if (IsCartCannon(it)) cannons++;
                 if (nm.Contains("tranq")) tranq++;
-                if (nm.Contains("cart") && (nm.Contains("small") || nm.Contains("pocket")) && role == ItemRole.Both) pocket++;
-                if (want.HasValue && role != want.Value) wrong.Add($"{kv.Key}: {role}, expected {want.Value}");
+                if (nm.Contains("cart") && (nm.Contains("small") || nm.Contains("pocket")) && role == ItemRole.Hiders) pocket++;
+                if (role != want) wrong.Add($"{kv.Key}: {role}, expected {want}");
 
                 bool inHider = hider.Contains(kv.Key), inMonster = monster.Contains(kv.Key), inHunter = hunter.Contains(kv.Key), inWeapons = weapons.Contains(kv.Key);
                 if (inHider != (role == ItemRole.Hiders || role == ItemRole.Both)) wrong.Add($"{kv.Key}: hider list {inHider} (role {role})");
-                if (inMonster && (IsDefibrillator(it) || (IsGunOrMelee(it) && role == ItemRole.Hunter))) wrong.Add($"{kv.Key}: must not be in the monster list");
-                if (inHunter && (IsDefibrillator(it) || role == ItemRole.None)) wrong.Add($"{kv.Key}: must not be in the classic hunter list");
+                if (inMonster != (want == ItemRole.Both || (want == ItemRole.Hunter && !IsGunOrMelee(it)))) wrong.Add($"{kv.Key}: monster list {inMonster} (role {want})");
+                if (inHunter != (want == ItemRole.Both || want == ItemRole.Hunter)) wrong.Add($"{kv.Key}: classic hunter list {inHunter} (role {want})");
                 if (inWeapons != (IsGunOrMelee(it) && !IsCartCannon(it))) wrong.Add($"{kv.Key}: start weapon list {inWeapons}");
                 bool banned = IsBannedWeapon(it), wantBan = IsCartCannon(it) || (IsGunOrMelee(it) && role == ItemRole.Hunter);
                 if (banned != wantBan) wrong.Add($"{kv.Key}: monster-mode ban {banned}, expected {wantBan}");
@@ -341,6 +338,10 @@ namespace HideAndSeekMonster
             Check("it-classic", equipped, $"start weapon '{ItemLabel(key)}' {(equipped ? "is in the inventory" : go == null ? "was not spawned" : "is NOT in the inventory")}");
             Shot("01_classic_start_weapon");
             if (ammo) yield return StStep("ammo", StAmmo());
+            // the weapon must not lie around in the truck for the next checks (it knocks people over)
+            try { Inventory.instance?.ForceUnequip(); } catch { /* empty */ }
+            yield return new WaitForSeconds(1f);
+            if (go != null) Destroy(go);
             HostEnd(Winner.Aborted, false);
             yield return WaitUntil(() => !RoundActive, 5f);
         }
@@ -515,6 +516,7 @@ namespace HideAndSeekMonster
                     $"inventory full {full}, item lies in front of you {(eq != null && !eq.IsEquipped())}, message shown {msg}");
                 Shot("03_inventory_full");
             }
+            yield return StStep("upgrade", StUpgrade());
             // clear up: nothing grabbable in front of the monster for the attack checks
             try { Inventory.instance?.ForceUnequip(); } catch { /* ignore */ }
             yield return new WaitForSeconds(1f);
@@ -530,10 +532,13 @@ namespace HideAndSeekMonster
             Check("round-enemies", enemies == 0, $"{enemies} normal enemies active during the round");
 
             _phaseEndTime = Mathf.Max(_phaseEndTime, Time.time + 60f); // RoundTime may be short
+            yield return StStandUp();
             yield return StStep("attack", StAttackChecks());
             yield return StStep("real-grab", StRealGrab());
             yield return StStep("weapon-ban", StRealBan());
             yield return StStep("tornado", StTornadoRule());
+            yield return StStep("trackers", StTrackers());
+            yield return StStep("pages", StPages());
             yield return StStep("hider-camera", StHiderBody());
             yield return StStep("monsters", StMonsterSweep());
         }
@@ -673,10 +678,10 @@ namespace HideAndSeekMonster
             var bgWas = inputSettings.backgroundBehavior;
             inputSettings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
             var all = StatsManager.instance.itemDictionary.Where(kv => Usable(kv.Value)).ToList();
-            var keys = all.Where(kv => kv.Key.ToLowerInvariant().Contains("staff") || IsCartCannon(kv.Value)).Select(kv => kv.Key).ToList();
+            var keys = all.Where(kv => kv.Key.ToLowerInvariant().Contains("staff") || IsCartCannon(kv.Value) || IsDefibrillator(kv.Value) || IsWalkie(kv.Value)).Select(kv => kv.Key).ToList();
             keys.AddRange(all.Where(kv => kv.Value.itemType == SemiFunc.itemType.melee).Take(1).Select(kv => kv.Key));
             keys.AddRange(all.Where(kv => kv.Value.itemType == SemiFunc.itemType.gun && !IsCartCannon(kv.Value) && RoleOf(kv.Value) == ItemRole.Hunter).Take(1).Select(kv => kv.Key));
-            Check("ban-items", keys.Count(k => k.ToLowerInvariant().Contains("staff")) == 3 && keys.Count(k => IsCartCannon(ItemOf(k))) == 2, "tested: " + string.Join(", ", keys));
+            Check("ban-items", keys.Count(k => k.ToLowerInvariant().Contains("staff")) == 3 && keys.Count(k => IsCartCannon(ItemOf(k))) == 2 && keys.Any(k => IsDefibrillator(ItemOf(k))) && keys.Any(k => IsWalkie(ItemOf(k))), "tested: " + string.Join(", ", keys));
             Vector3 home = PlayerController.instance.transform.position;
             foreach (var key in keys)
             {
@@ -686,11 +691,17 @@ namespace HideAndSeekMonster
                 Vector3 f = cam.transform.forward; f.y = 0; f = f.sqrMagnitude > 0.01f ? f.normalized : Vector3.forward;
                 var go = SpawnPrefabAt(ItemLabel(key), ItemOf(key).prefab, SeekerPosition() + f * 1.6f + Vector3.up * 0.8f, true);
                 yield return new WaitForSeconds(1.5f);
-                if (go == null) { Check("ban " + key, false, "not spawned"); continue; }
+                if (go == null && !IsWalkie(ItemOf(key))) { Check("ban " + key, false, "not spawned"); continue; }
+                if (IsWalkie(ItemOf(key))) // the box unpacks itself into two walkies
+                {
+                    var walkie = Object.FindObjectOfType<ItemWalkieTalkie>();
+                    if (walkie != null) go = walkie.gameObject;
+                    if (go == null) { Check("ban " + key, false, "no walkie"); continue; }
+                }
                 var pgo = go.GetComponentInChildren<PhysGrabObject>();
                 bool ever = false, end = false;
                 _bannerText = "";
-                bool banWant = IsBannedWeapon(ItemOf(key));
+                bool banWant = IsBannedWeapon(ItemOf(key)) || IsDefibrillator(ItemOf(key)) || IsWalkie(ItemOf(key));
                 for (int attempt = 0; attempt < 3 && !ever; attempt++)
                 {
                     // look at a solid part of it
@@ -705,7 +716,7 @@ namespace HideAndSeekMonster
                         ever |= end;
                         yield return null;
                     }
-                    bool banner = _bannerText == L.WeaponBanned;
+                    bool banner = _bannerText == L.WeaponBanned || _bannerText == L.HunterNoGrab;
                     ever |= banner; // let go within the same frame
                     StMouse(false);
                     yield return new WaitForSeconds(0.3f);
@@ -713,7 +724,7 @@ namespace HideAndSeekMonster
                 }
                 Check((banWant ? "ban " : "grab ") + key, ever && end == !banWant,
                     $"'{ItemLabel(key)}' ({ItemOf(key).itemType}): click reached it {ever}, still in the hand after 1.2 s {end}, message '{_bannerText}'");
-                Destroy(go);
+                if (go != null) Destroy(go);
                 yield return new WaitForSeconds(0.3f);
             }
             inputSettings.backgroundBehavior = bgWas;
@@ -832,7 +843,10 @@ namespace HideAndSeekMonster
             var around = new List<string>();
             var lostAround = new List<string>();
             bool overlay = _debugOverlay;
-            Vector3 home = PlayerController.instance != null ? PlayerController.instance.transform.position : SeekerPosition();
+            Vector3 home = TruckPosition() + Vector3.up * 0.1f; // the checks before may have left the player in a corner
+            yield return StStandUp();
+            TeleportLocal(home);
+            yield return new WaitForSeconds(1f);
             // straight ahead: the checks before looked down at items, that would put every monster higher in the picture
             // and with the most room behind the player, so that no wall pushes the camera close
             float yaw = 0f, room = -1f;
@@ -844,7 +858,8 @@ namespace HideAndSeekMonster
                     if (hit.distance > 0f && ThirdPersonCamera.IsLevel(hit.collider)) free = Mathf.Min(free, hit.distance);
                 if (free > room) { room = free; yaw = k * 15f; }
             }
-            Info("mo-room", $"{room:0.0} m free behind the monster while measuring");
+            Info("mo-room", $"{room:0.0} m free behind the monster while measuring, touching the head: "
+                + string.Join(", ", Physics.OverlapSphere(eye, 0.25f, ~0, QueryTriggerInteraction.Ignore).Where(ThirdPersonCamera.IsLevel).Select(x => x.transform.root.name + "/" + x.name).DefaultIfEmpty("nothing")));
             var aim = Compat.Static("CameraAim", "Instance");
             for (int i = 0; i < catalog.Count; i++)
             {
