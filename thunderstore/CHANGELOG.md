@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.18 (beta)
+- **Monster Showcase:** new animated drawing by Flyguy for the Spewer – it was a still picture before.
+- *Puke* is now called **Vomit**, like on the drawing.
+
 ## 2.1.17 (beta)
 - **Monster Showcase:** new animated drawing by Flyguy for the Upscream (Launch) – it was a still picture before.
 - **Fix:** Gnomes / Bangers sometimes didn't appear at all when the game found no free spawn point in the level – the

@@ -78,7 +78,7 @@ Every monster has one special (**middle mouse** / **F**). The ability bar at the
 | Balloon Mines | places a balloon hovering in the air (5 balloons; with none free, the oldest hanging one is moved to you); when a hider gets close it explodes – 40 damage within 2.5 m | 3 s between balloons / moves; a popped one can be placed again after 40 s | Birthday Boy |
 | Item Throw | grabs a nearby valuable (4 m); use again to throw it really fast – damage depends on speed and weight | 6 s (1 s after picking up) | Rugrat |
 | Head bomb | throws its head – it bounces off walls and explodes after 4 s: explosion (50 damage, 4 m) and a uranium cloud (10 damage every 0.5 s for 5 s) | 40 s | Cleanup Crew |
-| Puke | vomit stream forward for 2.5 s: 10 damage every 0.5 s and slows. The Spewer can always fly | 30 s | Spewer |
+| Vomit | vomit spray forward for 2.5 s: 10 damage every 0.5 s and slows. The Spewer can always fly | 30 s | Spewer |
 | Tornado | a small tornado wanders forward for 7 s, sucks in items, weapons and valuables and whirls them around, then flings everything away – flying items hurt hiders (20–90 damage). Hiders nearby are pulled in; within 2.5 m they're trapped, spun around and can't grab anything | 40 s | Bowtie |
 | Lasso Grab | lasso in the camera direction (18 m): a hit hider is reeled in at a steady speed for 5 s (they can still move sideways); the monster is very slow meanwhile | 25 s | Snatcher |
 | Launch | the closest hider within 6 m tumbles and gets launched in the camera direction (25 damage) | 30 s | Upscream |

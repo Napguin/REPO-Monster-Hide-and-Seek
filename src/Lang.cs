@@ -89,7 +89,7 @@ namespace HideAndSeekMonster
                 case AbilityType.Sprint: return "Sprint";
                 case AbilityType.FlyingCharge: return "Flying Charge";
                 case AbilityType.Bomb: return De ? "Kopfbombe" : "Head bomb";
-                case AbilityType.Puke: return De ? "Kotzen" : "Puke";
+                case AbilityType.Puke: return De ? "Kotzen" : "Vomit";
                 case AbilityType.Levitate: return De ? "Levitation" : "Levitate";
                 case AbilityType.Slam: return De ? "Bodenschlag" : "Ground slam";
                 case AbilityType.Pull: return De ? "Herzgas" : "Heart gas";
@@ -128,7 +128,7 @@ namespace HideAndSeekMonster
                 case AbilityType.Throw: return De ? $"Wirft ein Geschoss im Bogen: {HideAndSeekMonster.Abilities.ThrowDamage} Schaden beim Treffer." : $"Throws a projectile in an arc: {HideAndSeekMonster.Abilities.ThrowDamage} damage on hit.";
                 case AbilityType.Shockwave: return De ? "Schrei: Hider in 10 m werden weggestoßen und 2,5 s stark verlangsamt." : "Scream: hiders within 10 m are pushed away and heavily slowed for 2.5 s.";
                 case AbilityType.Bomb: return De ? "Wirft den eigenen Kopf, der von Wänden abprallt und nach 4 s explodiert (50 Schaden, 4 m). Danach 5 s Uranwolke mit 10 Schaden alle 0,5 s." : "Throws its own head – it bounces off walls and explodes after 4 s (50 damage, 4 m), leaving a uranium cloud (10 damage every 0.5 s for 5 s).";
-                case AbilityType.Puke: return De ? "Kotzt 2,5 s nach vorn (7 m): 10 Schaden alle 0,5 s und verlangsamt." : "Pukes forward for 2.5 s (7 m): 10 damage every 0.5 s and slows.";
+                case AbilityType.Puke: return De ? "Kotzt 2,5 s nach vorn (7 m): 10 Schaden alle 0,5 s und verlangsamt." : "Vomits forward for 2.5 s (7 m): 10 damage every 0.5 s and slows.";
                 case AbilityType.Levitate: return De ? "Hebt alle Hider in 10 m in die Luft und schmettert sie runter: 30 Schaden." : "Lifts every hider within 10 m into the air and slams them down: 30 damage.";
                 case AbilityType.Slam: return De ? "Holt aus und schlägt auf den Boden: 50 Schaden in 5 m und Rückstoß." : "Winds up and slams the ground: 50 damage within 5 m and knock-back.";
                 case AbilityType.Pull: return De ? "Herzgas: Hider in 12 m werden 3 s lang zum Monster gezogen." : "Heart gas: hiders within 12 m are pulled towards the monster for 3 s.";
